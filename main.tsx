@@ -1,3 +1,5 @@
+import { lineKey } from "./boundaries";
+import { sideLabels } from "./sides";
 import { connectBoundaries, hierarchy } from "./boundaries";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,6 +28,7 @@ function App() {
   const [panel, open] = useState("");
   const [status, report] = useState("Loading atlas…");
   const [boundaryStatus, notify] = useState("");
+  const sides = useRef<(enabled: boolean) => void>(() => {});
   const refresh = useRef<() => void>(() => {});
   const [zoom, scale] = useState(0);
   const [layers, set] = useState<Record<string, boolean>>({
@@ -56,12 +59,13 @@ function App() {
         ],
         minZoom: 0,
         maxZoom: 16,
-        dragRotate: false,
+        dragRotate: true,
+        pitchWithRotate: false,
         touchPitch: false,
         renderWorldCopies: true,
         attributionControl: false,
       }));
-      m.touchZoomRotate.disableRotation();
+      sides.current = sideLabels(m);
       refresh.current = connectBoundaries(m, notify);
       m.addControl(new gl.AttributionControl({ compact: innerWidth < 760 }));
       m.addControl(new gl.ScaleControl(), "bottom-left");
@@ -228,6 +232,16 @@ function App() {
                         enabled ? "visible" : "none",
                       ),
                     );
+                    if (
+                      key === "Boundary-side labels" ||
+                      key === "Administrative borders"
+                    ) {
+                      const next = { ...layers, [key]: enabled };
+                      sides.current(
+                        next["Boundary-side labels"] !== false &&
+                          next["Administrative borders"] !== false,
+                      );
+                    }
                     set({ ...layers, [key]: enabled });
                     refresh.current();
                   }}
@@ -273,6 +287,26 @@ function App() {
             <span key={h}>{h}</span>
           ))}
         </footer>
+        <div className="boundary-key">
+          {lineKey.map(({ label, color, width, dash }) => (
+            <span key={label}>
+              <svg width="27" height="6" aria-hidden="true">
+                <path
+                  d="M0 3H27"
+                  stroke={color}
+                  strokeWidth={width}
+                  strokeLinecap={label === "Local" ? "round" : "butt"}
+                  strokeDasharray={
+                    dash.length
+                      ? dash.map((d) => d * width).join(" ")
+                      : undefined
+                  }
+                />
+              </svg>
+              {label}
+            </span>
+          ))}
+        </div>
       </aside>
     </>
   );

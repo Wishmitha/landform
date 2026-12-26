@@ -9,14 +9,21 @@ import type { Feature, Polygon, Position } from "geojson";
 
 // OSM levels are cartographic priorities, not gbOpen ADM identifiers.
 // No country key is present on most inland OpenMapTiles lines.
-const tiers = [
-  { levels: [2], start: 3, width: 1.65, opacity: 0.82 },
-  { levels: [3, 4], start: 5, width: 1.25, opacity: 0.72 },
-  { levels: [5, 6], start: 9, width: 1.05, opacity: 0.64 },
-  { levels: [7, 8], start: 10, width: 0.88, opacity: 0.56 },
-  { levels: [9, 10, 11], start: 12, width: 0.72, opacity: 0.48 },
+export const lineKey = [
+  { label: "Country", color: "#514841", width: 2.25, dash: [] },
+  { label: "First level", color: "#605953", width: 1.8, dash: [9, 3] },
+  { label: "Second level", color: "#625d58", width: 1.4, dash: [3, 2] },
+  { label: "Local", color: "#585653", width: 1.2, dash: [0.55, 3] },
+  { label: "Disputed", color: "#86505a", width: 1.8, dash: [6, 2, 1, 2] },
 ];
-const regions: Record<
+const defaults = [
+  { levels: [2], start: 3, rank: 0 },
+  { levels: [3, 4], start: 5, rank: 1 },
+  { levels: [5, 6], start: 9, rank: 2 },
+  { levels: [7, 8], start: 10, rank: 3 },
+  { levels: [9, 10, 11], start: 12, rank: 3 },
+];
+export const regions: Record<
   string,
   { country: string; units: string[]; zoom: number[]; osm: number[] }
 > = {
@@ -59,12 +66,54 @@ const island: Polygon = {
     ],
   ],
 };
+// Generate the native style filters from the same country policy used for
+// adjacency. Mainland UK and US have the default priorities for 4 and 6.
+// Where a country replaces local OSM linework, the scope is explicit.
+const tiers = defaults.map((tier) => {
+  const standard = tier.levels;
+  const local =
+    tier.rank === 0 ? [2] : regions.LKA.osm.slice(tier.rank - 1, tier.rank);
+  const matches = (values: number[]): ExpressionSpecification =>
+    values.length
+      ? ["in", ["get", "admin_level"], ["literal", values]]
+      : ["==", 1, 0];
+  const filter: ExpressionSpecification =
+    tier.rank === 0
+      ? matches(standard)
+      : ["case", ["within", island], matches(local), matches(standard)];
+  return { ...tier, filter };
+});
 function fade(start: number, max: number): ExpressionSpecification {
   return ["interpolate", ["linear"], ["zoom"], start, 0, start + 1, max];
 }
 const ink = "#614556";
+function stroke(rank: number, start: number, disputed = false) {
+  const { color, width, dash } = lineKey[disputed ? 4 : Math.min(3, rank)];
+  const weight = rank > 3 ? 0.82 : 1;
+  return {
+    "line-color": color,
+    "line-opacity": fade(
+      start,
+      disputed ? 0.9 : [0.9, 0.82, 0.78, 0.7, 0.59][rank],
+    ),
+    "line-width": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      start,
+      width * 0.68,
+      start + 3,
+      width * weight,
+      17,
+      width * weight * 1.18,
+    ] as ExpressionSpecification,
+    ...(dash.length ? { "line-dasharray": dash } : {}),
+  };
+}
+// OpenMapTiles assigns coincident ways the minimum admin_level. Partition
+// by that field and dispute status, and keep the island replacement exclusive.
 export const borders: LayerSpecification[] = tiers.flatMap(
-  ({ levels, start, width, opacity }, i) =>
+  ({ filter, start, rank }, i) =>
     [false, true].map(
       (disputed): LayerSpecification => ({
         id: "boundary-" + i + (disputed ? "-disputed" : ""),
@@ -75,51 +124,31 @@ export const borders: LayerSpecification[] = tiers.flatMap(
         filter: [
           "all",
           ["==", ["geometry-type"], "LineString"],
-          ["in", ["get", "admin_level"], ["literal", levels]],
+          filter,
           ["!=", ["get", "maritime"], 1],
           [disputed ? "==" : "!=", ["get", "disputed"], 1],
-          [
-            "any",
-            [
-              "in",
-              ["get", "admin_level"],
-              ["literal", [2, ...regions.LKA.osm]],
-            ],
-            ["!", ["within", island]],
-          ],
         ],
-        paint: {
-          "line-color": ink,
-          "line-opacity": fade(start, opacity),
-          "line-width": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            start,
-            width * 0.65,
-            start + 3,
-            width,
-          ],
-          ...(disputed ? { "line-dasharray": [3, 2] } : {}),
+        layout: {
+          "line-cap": rank === 3 && !disputed ? "round" : "butt",
+          "line-join": "round",
         },
+        paint: stroke(rank, start, disputed),
       }),
     ),
 );
 for (const level of [3, 4]) {
-  const start = regions.LKA.zoom[level - 1];
+  const start = regions.LKA.zoom[level - 1] - 0.25;
   borders.push({
     id: "local-" + level,
     type: "line",
     source: "divisions",
-    minzoom: start - 0.25,
+    minzoom: start,
     filter: ["==", "level", level],
-    paint: {
-      "line-color": ink,
-      "line-opacity": fade(start - 0.25, level === 3 ? 0.61 : 0.5),
-      "line-width": level === 3 ? 0.98 : 0.73,
-    },
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: stroke(level, start),
   });
 }
+borders.reverse();
 export const names: LayerSpecification[] = [4, 3, 2, 1].map(
   (level): LayerSpecification => ({
     id: "division-name-" + level,
@@ -150,7 +179,7 @@ export const attribution =
 type Entry = [string, string, number, number, number, number];
 let manifest: Entry[] | undefined;
 const cache = new Map<string, unknown>();
-async function read<T>(key: string): Promise<T> {
+export async function read<T>(key: string): Promise<T> {
   if (cache.has(key)) return cache.get(key) as T;
   const res = await fetch("/admin/" + key + ".json.gz");
   if (!res.ok || !res.body) throw Error(key);
@@ -168,7 +197,7 @@ async function read<T>(key: string): Promise<T> {
   cache.set(key, parsed);
   return parsed;
 }
-async function select(
+export async function select(
   kind: string,
   z: number,
   w: number,
@@ -279,19 +308,22 @@ function inRing(x: number, y: number, ring: Position[]) {
   }
   return inside;
 }
-function displayName(name: string) {
+export function displayName(name: string) {
   return name === "Galle4Gravets" ? "Galle Four Gravets" : name;
+}
+export type Part = [string, Polygon, string];
+export function contains(g: Polygon, lng: number, lat: number) {
+  return (
+    inRing(lng, lat, g.coordinates[0]) &&
+    !g.coordinates.slice(1).some((r) => inRing(lng, lat, r))
+  );
 }
 export async function hierarchy({ lng, lat }: LngLat) {
   const entries = await select("polygon", 0, lng, lat, lng, lat);
   const hits = await Promise.all(
     entries.map(async ([key]) => {
-      const parts = await read<[string, Polygon][]>(key);
-      const match = parts.find(
-        ([, g]) =>
-          inRing(lng, lat, g.coordinates[0]) &&
-          !g.coordinates.slice(1).some((r) => inRing(lng, lat, r)),
-      );
+      const parts = await read<Part[]>(key);
+      const match = parts.find(([, g]) => contains(g, lng, lat));
       if (match)
         return { iso: key.slice(0, 3), level: +key[3], name: match[0] };
     }),

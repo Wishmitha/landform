@@ -80,6 +80,7 @@ function label(
 export const groups = {
   Hillshade: ["shade"],
   "Administrative borders": borders.map((l) => l.id),
+  "Boundary-side labels": [],
   "Subdivision names": names.map((l) => l.id),
   Rivers: ["rivers"],
   "City labels": ["cities", "towns", "villages"],

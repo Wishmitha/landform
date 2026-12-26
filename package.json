@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "test:boundaries": "node scripts/check.mjs",
-    "survey": "node scripts/survey.mjs"
+    "survey": "node scripts/survey.mjs",
+    "test:pairs": "node scripts/pairs.mjs"
   },
   "keywords": [],
   "author": "",

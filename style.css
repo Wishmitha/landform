@@ -145,7 +145,7 @@ em {
   letter-spacing: 0;
   margin-left: 5px;
 }
-aside div {
+aside div:not(.boundary-key) {
   height: 11px;
   border: 1px solid #0002;
   margin: 9px 0 5px;
@@ -220,4 +220,44 @@ footer span {
     font-size: 10px;
     line-height: 15px;
   }
+}
+.boundary-key {
+  position: static;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  background: none;
+  box-shadow: none;
+  padding: 8px 0 0;
+  margin: 9px -10px 0;
+  border-radius: 0;
+  border-top: 1px solid #193d3724;
+  width: auto;
+  font: 10px/1.2 system-ui;
+  letter-spacing: 0;
+}
+.boundary-key span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.side-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.side-labels span {
+  position: absolute;
+  white-space: nowrap;
+  font:
+    italic bold 12px Georgia,
+    serif;
+  color: #423e3b;
+  text-shadow:
+    0 0 2px ivory,
+    0 0 2px ivory,
+    1px 1px 1px ivory,
+    -1px -1px 1px ivory;
+  transform-origin: center;
 }

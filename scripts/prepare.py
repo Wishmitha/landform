@@ -29,7 +29,7 @@ def load(key):
     credits.append(meta)
     features=download(cache/(key+'.geojson'),meta['simplifiedGeometryGeoJSON'])['features']
     assert len(features)==int(meta['admUnitCount'])
-    return [(f['properties']['shapeName'],shape(f['geometry'])) for f in features]
+    return [(f['properties']['shapeName'],shape(f['geometry']),f['properties']['shapeID']) for f in features]
 
 def cell(p,step):
     return (math.floor(p.x/step),math.floor(p.y/step)) if step else (0,0)
@@ -41,14 +41,14 @@ def prepare(key,step,parents):
     edges={}
     shared=[]
     if parents:
-        tree=STRtree([g for _,g in parents])
-    for name,geom in regions:
+        tree=STRtree([g for _,g,_ in parents])
+    for name,geom,uid in regions:
         largest=max(get_parts(geom),key=lambda p:p.area)
         anchor=polylabel(largest,tolerance=.002) if largest.is_valid else largest.representative_point()
         idx=cell(anchor,step)
         slim=geom.simplify(.001) if key.startswith('USA') else geom
         for piece in get_parts(slim):
-            bins[cell(piece.representative_point(),step)].append((name,piece))
+            bins[cell(piece.representative_point(),step)].append((name,piece,uid))
         labels[idx].append([name,round(anchor.x,5),round(anchor.y,5)])
         if not parents: continue
         # Only internal edges between siblings. Keep parent lines in their own source.
@@ -62,8 +62,8 @@ def prepare(key,step,parents):
                     elif edges[edge]==parent and a!=b: shared.append(edge)
     for idx,items in bins.items():
         suffix=key+'_%s_%s'%idx
-        boxes=[g.bounds for _,g in items]
-        save(suffix+'p','polygon',[[name,json.loads(to_geojson(g))] for name,g in items],boxes)
+        boxes=[g.bounds for _,g,_ in items]
+        save(suffix+'p','polygon',[[name,json.loads(to_geojson(g)),uid] for name,g,uid in items],boxes)
     for idx,points in labels.items():
         save(key+'_%s_%sn'%idx,'name',points,[(x,y,x,y) for _,x,y in points])
     if shared:
