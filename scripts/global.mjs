@@ -12,6 +12,8 @@ const cases = [
   ["Canada", -79.09, 46.68, 8, 1, "Ontario", "Quebec"],
   ["China", 113, 25.03, 8, 1, "Guangdong", "Hunan"],
   ["Brazil", -45.78, -22.63, 8, 1, "São Paulo", "Minas Gerais"],
+  ["Utrecht", 5.15, 52.1, 12.4, 2, "Utrecht", "Bunnik"],
+  ["Guarulhos", -46.57, -23.53, 12, 2, "São Paulo", "Guarulhos"],
   ["Kenya", 37, -1, 8, 1, "Kiambu", "Murang"],
   ["Galle", 80.41, 6.07, 11, 2, "Galle", "Matara"],
   ["Kalutara", 80.15, 6.4, 10, 2, "Galle", "Kalutara"],
@@ -77,6 +79,21 @@ try {
     });
     p.on("pageerror", (e) => console.error(e.message));
     try {
+      if (country === "Utrecht") {
+        // Let MapLibre settle before a transient failure. The pair should
+        // recover without another camera event.
+        await p.route(
+          "**/admin/world/*.json.gz",
+          async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+            await route.fulfill({
+              status: 503,
+              body: "Temporary test failure",
+            });
+          },
+          { times: 1 },
+        );
+      }
       await p.goto("http://localhost:5173/?debugBorders");
       await p.waitForFunction(() => window.atlas?.isStyleLoaded());
       async function view(x, y, zoom) {
@@ -138,6 +155,11 @@ try {
         verifyAnchors(anchors, trace.requested);
       }
       await view(lng, lat, z);
+      if (country === "Utrecht") {
+        assert(requests.some((r) => r.startsWith("503:world/")));
+        await view(5.09, 52.08, z);
+        await view(lng, lat, z);
+      }
       await p.screenshot({ path: "/tmp/global-" + country + ".png" });
       if (country === "India" || country === "Bangladesh") {
         const tile = 360 / 2 ** z;

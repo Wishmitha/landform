@@ -191,7 +191,17 @@ export async function read<T>(key: string): Promise<T> {
 }
 async function load<T>(key: string): Promise<T> {
   if (cache.has(key)) return cache.get(key) as T;
-  const res = await fetch("/admin/" + key + ".json.gz");
+  const url = "/admin/" + key + ".json.gz";
+  // A failed tile arriving after MapLibre's idle event otherwise stays
+  // missing until another interaction. Share one retry via pending.
+  let res = await fetch(url).catch((error: unknown) => {
+    if (error instanceof TypeError) return undefined;
+    throw error;
+  });
+  if (!res || res.status === 408 || res.status >= 500) {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    res = await fetch(url, { cache: "reload" });
+  }
   if (!res.ok || !res.body) throw Error(key);
   // Vite sends Content-Encoding: gzip, while plain static hosts may serve raw bytes.
   const bytes = new Uint8Array(await res.arrayBuffer());

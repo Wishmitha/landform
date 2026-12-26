@@ -174,6 +174,18 @@ export async function plan(m: Atlas, features: MapGeoJSONFeature[], d: Trace) {
       // Keep the prominent pair first, then validate the child pair independently.
       const eligible = new Set(ranks);
       if (ranks[0] === 1 && z >= 9) eligible.add(2);
+      // Some two-tier datasets end at municipalities. Only consider that
+      // layer on local lines if its declared type matches and no ADM3 exists.
+      const unit = catalog.metadata[iso + 2]?.[0]?.trim();
+      if (
+        p.admin_level === 8 &&
+        z >= thresholds[3] &&
+        !primary &&
+        !catalog.metadata[iso + 3] &&
+        unit &&
+        /^(municipalit(y|ies)|municipios?)$/i.test(unit)
+      )
+        eligible.add(2);
       for (const rank of eligible) {
         const key = iso + rank;
         const meta = catalog.metadata[key];

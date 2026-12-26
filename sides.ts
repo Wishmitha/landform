@@ -71,6 +71,7 @@ async function polygons(
   d: Trace,
 ) {
   const edges = new Map<string, Set<string>>();
+  const view = m.getBounds();
   const groups = new Map<string, ReturnType<typeof index>>();
   function index(parts: Part[]) {
     const known = masks.get(parts);
@@ -95,7 +96,17 @@ async function polygons(
       try {
         const shards = await Promise.all(keys.map(loadShard));
         if (!shards.length) return;
-        const parts = shards.flatMap((s) => index(s.parts));
+        // A shard's bounding box can span distant islands. Keep the
+        // cached index complete, but only probe parts in this viewport.
+        const parts = shards
+          .flatMap((s) => index(s.parts))
+          .filter(
+            ({ bounds: [w, s, e, n] }) =>
+              s <= view.getNorth() &&
+              n >= view.getSouth() &&
+              Math.ceil((view.getWest() - e) / 360) <=
+                Math.floor((view.getEast() - w) / 360),
+          );
         groups.set(id, parts);
         if (shards[0].pairs)
           edges.set(id, new Set(shards.flatMap((s) => [...s.pairs!])));
@@ -256,9 +267,11 @@ function place(
   ctx.font = "italic bold 12px Georgia,serif";
   const choices: Sample[] = [];
   for (const line of lines)
-    if (line.sources.every((k) => geo.groups.has(k)))
-      samples(m, line, w, h, choices);
-    else reject(d, "polygon set incomplete");
+    if (!line.sources.every((k) => geo.groups.has(k)))
+      reject(d, "polygon set incomplete");
+    else if (!line.sources.some((k) => geo.groups.get(k)?.length))
+      reject(d, "no owner in viewport");
+    else samples(m, line, w, h, choices);
   // Retain a nearby valid segment across small pans, with a bounded
   // preference so it yields to a much more central candidate.
   const old = [...previous.values()].map((p) => m.project(p));
@@ -505,7 +518,9 @@ export function sideLabels(m: Atlas) {
   });
   m.on("sourcedata", (e) => {
     if (
-      (e.sourceId === "atlas" || e.sourceId === "divisions") &&
+      (e.sourceId === "atlas" ||
+        e.sourceId === "divisions" ||
+        e.sourceId === "divisionNames") &&
       e.isSourceLoaded &&
       !m.isMoving()
     )
