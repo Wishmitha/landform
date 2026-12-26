@@ -1,0 +1,268 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import gl from "maplibre-gl";
+import {
+  MountainSnow,
+  Search,
+  Layers,
+  Globe2,
+  Plus,
+  Minus,
+  MapPin,
+} from "lucide-react";
+import "maplibre-gl/dist/maplibre-gl.css";
+import "./style.css";
+import { style, groups, colors, heights, inspect } from "./atlas";
+
+type Place = [string, number, number, number];
+const bookmarks: Place[] = [
+  ["Scotland", -4.25, 56.8, 6],
+  ["Galle & Matara, Sri Lanka", 80.426, 6.025, 10],
+  ["Himalayas", 86.9, 27.97, 8],
+];
+function App() {
+  const map = useRef<gl.Map | null>(null);
+  const [panel, open] = useState("");
+  const [status, report] = useState("Loading atlas…");
+  const [zoom, scale] = useState(0);
+  const [layers, set] = useState<Record<string, boolean>>({ Contours: false });
+  const [query, type] = useState("");
+  const [results, show] = useState(bookmarks);
+  const [message, say] = useState("Explore");
+  const search = useRef<AbortController | null>(null);
+  function world() {
+    map.current?.fitBounds(
+      [
+        [-179.9, -62],
+        [179.9, 81],
+      ],
+      { duration: 600 },
+    );
+  }
+  useEffect(() => {
+    try {
+      const m = (map.current = new gl.Map({
+        container: "map",
+        style,
+        bounds: [
+          [-179.9, -62],
+          [179.9, 81],
+        ],
+        minZoom: 0,
+        maxZoom: 16,
+        dragRotate: false,
+        touchPitch: false,
+        renderWorldCopies: true,
+        attributionControl: false,
+      }));
+      m.touchZoomRotate.disableRotation();
+      m.addControl(new gl.AttributionControl({ compact: innerWidth < 760 }));
+      m.addControl(new gl.ScaleControl(), "bottom-left");
+      if (import.meta.env.DEV) Object.assign(window, { atlas: m });
+      m.on("zoom", () => scale(m.getZoom()));
+      m.on("idle", () => {
+        scale(m.getZoom());
+        report((s) => (s.includes("…") ? "" : s));
+      });
+      m.on("error", (e) => {
+        console.error(e.error);
+        report("Some map data failed to load. Retry");
+      });
+      m.on("movestart", () => open(""));
+      m.on("click", async (e) => {
+        open("");
+        const p = e.lngLat.wrap();
+        const coords = p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°";
+        m.once("movestart", () => popup.remove());
+        const popup = new gl.Popup({ offset: 6 })
+          .setLngLat(e.lngLat)
+          .setText("Reading elevation…")
+          .addTo(m);
+        const water = m.queryRenderedFeatures(e.point, {
+          layers: ["water"],
+        }).length;
+        try {
+          popup.setText(
+            (water
+              ? "Water"
+              : (await inspect(p)).toLocaleString() + " m elevation") +
+              "\n" +
+              coords,
+          );
+        } catch {
+          popup.setText("Elevation unavailable\n" + coords);
+        }
+      });
+      return () => m.remove();
+    } catch {
+      report("WebGL unavailable. Retry");
+    }
+  }, []);
+  async function find(e: React.FormEvent) {
+    e.preventDefault();
+    open("search");
+    search.current?.abort();
+    const controller = (search.current = new AbortController());
+    if (!query.trim()) {
+      show(bookmarks);
+      say("Explore");
+      return;
+    }
+    say("Searching…");
+    show([]);
+    try {
+      const res = await fetch(
+        "https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name=" +
+          encodeURIComponent(query.trim()),
+        { signal: controller.signal },
+      );
+      if (!res.ok) throw Error();
+      const { results = [] } = await res.json();
+      show(
+        results.map(
+          (r: {
+            name: string;
+            country: string;
+            longitude: number;
+            latitude: number;
+            feature_code: string;
+          }) => [
+            [r.name, r.country].filter(Boolean).join(", "),
+            r.longitude,
+            r.latitude,
+            r.feature_code.startsWith("PCL") ? 5 : 10,
+          ],
+        ),
+      );
+      say(results.length ? "Search results" : "No places found");
+    } catch {
+      if (!controller.signal.aborted) say("Search unavailable. Try again.");
+    }
+  }
+  return (
+    <>
+      <header>
+        <strong>
+          <MountainSnow size={32} />
+          Landform
+        </strong>
+        <small>Physical atlas</small>
+        <form onSubmit={find}>
+          <button aria-label="Search">
+            <Search size={19} />
+          </button>
+          <input
+            type="search"
+            placeholder="Search places"
+            value={query}
+            onFocus={() => open("search")}
+            onChange={(e) => {
+              type(e.target.value);
+              open("search");
+              search.current?.abort();
+              show(e.target.value ? [] : bookmarks);
+              say(e.target.value ? "Press enter to search" : "Explore");
+            }}
+          />
+          {panel === "search" && (
+            <section>
+              <b>{message}</b>
+              {results.map(([name, x, y, z], i) => (
+                <button
+                  type="button"
+                  key={i}
+                  onClick={() => {
+                    open("");
+                    map.current?.flyTo({
+                      center: [x, y],
+                      zoom: z,
+                      duration: 1100,
+                    });
+                  }}
+                >
+                  <MapPin size={16} />
+                  {name}
+                </button>
+              ))}
+              <a href="https://open-meteo.com/" target="_blank">
+                Search by Open-Meteo · GeoNames
+              </a>
+            </section>
+          )}
+        </form>
+        <button
+          className="layers"
+          aria-label="Layers"
+          aria-expanded={panel === "layers"}
+          onClick={() => open(panel === "layers" ? "" : "layers")}
+        >
+          <Layers size={19} />
+          <span>Layers</span>
+        </button>
+        {panel === "layers" && (
+          <section className="options">
+            <b>Map layers</b>
+            {Object.entries(groups).map(([key, ids]) => (
+              <label key={key}>
+                {key}
+                <input
+                  type="checkbox"
+                  checked={layers[key] ?? true}
+                  onChange={(e) => {
+                    const enabled = e.target.checked;
+                    ids.forEach((id) =>
+                      map.current?.setLayoutProperty(
+                        id,
+                        "visibility",
+                        enabled ? "visible" : "none",
+                      ),
+                    );
+                    set({ ...layers, [key]: enabled });
+                  }}
+                />
+              </label>
+            ))}
+            {zoom < 8 && <p>Contours appear at zoom 8.</p>}
+          </section>
+        )}
+      </header>
+      <main id="map" />
+      {status && (
+        <button
+          className="status"
+          role="status"
+          onClick={() => location.reload()}
+        >
+          {status}
+        </button>
+      )}
+      <nav>
+        <button aria-label="Zoom in" onClick={() => map.current?.zoomIn()}>
+          <Plus />
+        </button>
+        <button aria-label="Zoom out" onClick={() => map.current?.zoomOut()}>
+          <Minus />
+        </button>
+        <button aria-label="World view" onClick={world}>
+          <Globe2 />
+        </button>
+      </nav>
+      <aside>
+        <b>
+          Elevation <em>metres</em>
+        </b>
+        <div
+          style={{
+            background: "linear-gradient(to right," + colors.join(",") + ")",
+          }}
+        />
+        <footer>
+          {heights.map((h) => (
+            <span key={h}>{h}</span>
+          ))}
+        </footer>
+      </aside>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
