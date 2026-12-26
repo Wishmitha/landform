@@ -1,3 +1,4 @@
+import { connectBoundaries, hierarchy } from "./boundaries";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import gl from "maplibre-gl";
@@ -24,8 +25,13 @@ function App() {
   const map = useRef<gl.Map | null>(null);
   const [panel, open] = useState("");
   const [status, report] = useState("Loading atlas…");
+  const [boundaryStatus, notify] = useState("");
+  const refresh = useRef<() => void>(() => {});
   const [zoom, scale] = useState(0);
-  const [layers, set] = useState<Record<string, boolean>>({ Contours: false });
+  const [layers, set] = useState<Record<string, boolean>>({
+    Contours: false,
+    "Subdivision names": false,
+  });
   const [query, type] = useState("");
   const [results, show] = useState(bookmarks);
   const [message, say] = useState("Explore");
@@ -56,6 +62,7 @@ function App() {
         attributionControl: false,
       }));
       m.touchZoomRotate.disableRotation();
+      refresh.current = connectBoundaries(m, notify);
       m.addControl(new gl.AttributionControl({ compact: innerWidth < 760 }));
       m.addControl(new gl.ScaleControl(), "bottom-left");
       if (import.meta.env.DEV) Object.assign(window, { atlas: m });
@@ -81,17 +88,21 @@ function App() {
         const water = m.queryRenderedFeatures(e.point, {
           layers: ["water"],
         }).length;
-        try {
-          popup.setText(
-            (water
-              ? "Water"
-              : (await inspect(p)).toLocaleString() + " m elevation") +
-              "\n" +
-              coords,
-          );
-        } catch {
-          popup.setText("Elevation unavailable\n" + coords);
+        const lookup = water
+          ? null
+          : hierarchy(p).catch(() => "Administrative data unavailable");
+        let reading = "Water";
+        if (!water) {
+          try {
+            reading = (await inspect(p)).toLocaleString() + " m elevation";
+          } catch {
+            reading = "Elevation unavailable";
+          }
         }
+        const summary = reading + "\n" + coords;
+        popup.setText(summary);
+        const path = await lookup;
+        if (path && popup.isOpen()) popup.setText(summary + "\n" + path);
       });
       return () => m.remove();
     } catch {
@@ -218,6 +229,7 @@ function App() {
                       ),
                     );
                     set({ ...layers, [key]: enabled });
+                    refresh.current();
                   }}
                 />
               </label>
@@ -227,13 +239,13 @@ function App() {
         )}
       </header>
       <main id="map" />
-      {status && (
+      {(status || boundaryStatus) && (
         <button
           className="status"
           role="status"
-          onClick={() => location.reload()}
+          onClick={() => (status ? location.reload() : refresh.current())}
         >
-          {status}
+          {status || boundaryStatus}
         </button>
       )}
       <nav>

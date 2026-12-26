@@ -1,3 +1,4 @@
+import { borders, names, attribution } from "./boundaries";
 import gl, {
   type StyleSpecification,
   type LayerSpecification,
@@ -78,7 +79,8 @@ function label(
 }
 export const groups = {
   Hillshade: ["shade"],
-  Borders: ["borders"],
+  "Administrative borders": borders.map((l) => l.id),
+  "Subdivision names": names.map((l) => l.id),
   Rivers: ["rivers"],
   "City labels": ["cities", "towns", "villages"],
   Contours: ["lines", "altitudes"],
@@ -87,6 +89,15 @@ export const style: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
+    divisions: {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+      attribution,
+    },
+    divisionNames: {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    },
     terrain: {
       type: "raster-dem",
       tiles: [url],
@@ -158,6 +169,7 @@ export const style: StyleSpecification = {
         "line-width": ["match", ["get", "level"], 1, 1, 0.45],
       },
     },
+    ...borders,
     {
       id: "water",
       type: "fill",
@@ -185,19 +197,7 @@ export const style: StyleSpecification = {
         "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.55, 12, 2],
       },
     },
-    {
-      id: "borders",
-      type: "line",
-      source: "atlas",
-      "source-layer": "boundary",
-      filter: ["all", ["==", "admin_level", 2], ["!=", "maritime", 1]],
-      paint: {
-        "line-color": "#684058",
-        "line-width": 1.15,
-        "line-dasharray": [4, 2],
-        "line-opacity": 0.8,
-      },
-    },
+    ...names,
     {
       id: "altitudes",
       type: "symbol",

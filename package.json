@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node verify.mjs",
     "dev": "vite",
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "test:boundaries": "node scripts/check.mjs",
+    "survey": "node scripts/survey.mjs"
   },
   "keywords": [],
   "author": "",

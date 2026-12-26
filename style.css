@@ -201,3 +201,23 @@ footer span {
     font-size: 10px;
   }
 }
+.options {
+  width: min(264px, 92vw);
+  max-height: calc(100dvh - 76px);
+  overflow: auto;
+}
+.maplibregl-popup-content {
+  max-height: 55dvh;
+  overflow: auto;
+}
+
+/* Leave room for the scale bar when desktop browsers resize to a phone width. */
+@media (max-width: 760px) {
+  .maplibregl-ctrl-bottom-right {
+    max-width: calc(100% - 110px);
+  }
+  .maplibregl-ctrl-attrib {
+    font-size: 10px;
+    line-height: 15px;
+  }
+}
