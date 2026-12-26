@@ -179,7 +179,17 @@ export const attribution =
 type Entry = [string, string, number, number, number, number];
 let manifest: Entry[] | undefined;
 const cache = new Map<string, unknown>();
+const pending = new Map<string, Promise<unknown>>();
 export async function read<T>(key: string): Promise<T> {
+  if (!pending.has(key)) {
+    pending.set(
+      key,
+      load(key).finally(() => pending.delete(key)),
+    );
+  }
+  return pending.get(key) as Promise<T>;
+}
+async function load<T>(key: string): Promise<T> {
   if (cache.has(key)) return cache.get(key) as T;
   const res = await fetch("/admin/" + key + ".json.gz");
   if (!res.ok || !res.body) throw Error(key);

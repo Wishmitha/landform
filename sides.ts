@@ -1,19 +1,20 @@
-import type { Map as Atlas, MapGeoJSONFeature } from "maplibre-gl";
-import type { Position } from "geojson";
 import {
-  borders,
-  regions,
-  contains,
-  displayName,
-  read,
-  select,
-  type Part,
-} from "./boundaries";
+  diagnostics,
+  loadShard,
+  edgeKey,
+  plan,
+  reject,
+  type Trace,
+  type Track,
+} from "./coverage";
+import type { Map as Atlas } from "maplibre-gl";
+import type { Position } from "geojson";
+import { borders, contains, displayName, type Part } from "./boundaries";
 
 type XY = [number, number];
 type Box = [number, number, number, number];
 type Region = { id: string; name: string };
-type Track = { rank: number; sources: string[]; points: Position[] };
+
 type Sample = {
   track: Track;
   x: number;
@@ -24,9 +25,7 @@ type Sample = {
 };
 const overlaps = ([a, b, c, d]: Box, [e, f, g, h]: Box) =>
   a < g && c > e && b < h && d > f;
-const layers = borders
-  .filter((l) => !l.id.endsWith("disputed"))
-  .map((l) => l.id);
+const layers = borders.map((l) => l.id);
 type Indexed = {
   part: Part;
   bounds: Box;
@@ -65,55 +64,13 @@ function tester(part: Part, [, south, , north]: Box) {
     return inside;
   };
 }
-let countryCodes: string[] | undefined;
-
-// Never assign sides from line direction. Both national codes are required,
-// while a subnational line is matched to a country-specific polygon level.
-function tracks(features: MapGeoJSONFeature[]) {
-  const lines: Track[] = [];
-  for (const f of features) {
-    const g = f.geometry,
-      p = f.properties;
-    if (g.type !== "MultiLineString" && g.type !== "LineString") continue;
-    const parts = g.type === "LineString" ? [g.coordinates] : g.coordinates;
-    const add = (rank: number, sources: string[]) => {
-      for (const points of parts) lines.push({ rank, sources, points });
-    };
-    if (f.source === "divisions") add(p.level, ["LKA" + p.level]);
-    else if (p.admin_level === 2) {
-      const codes = [p.adm0_l, p.adm0_r];
-      if (
-        codes[0] !== codes[1] &&
-        codes.every((c) => countryCodes?.includes(c))
-      )
-        add(
-          0,
-          codes.sort().map((c) => "countries/" + c),
-        );
-    } else {
-      for (const [iso, config] of Object.entries(regions)) {
-        const rank = config.osm.indexOf(p.admin_level) + 1;
-        if (rank) add(rank, [iso + rank]);
-      }
-    }
-  }
-  return lines;
-}
-
-async function polygons(m: Atlas, needed: Set<string>) {
-  const b = m.getBounds();
-  const entries = await select(
-    "polygon",
-    0,
-    b.getWest(),
-    b.getSouth(),
-    b.getEast(),
-    b.getNorth(),
-  );
-  const files = entries
-    .map((e) => e[0])
-    .filter((k) => needed.has(k.slice(0, 4)));
-  files.push(...[...needed].filter((k) => k.startsWith("countries/")));
+async function polygons(
+  m: Atlas,
+  files: Map<string, string[]>,
+  needed: Set<string>,
+  d: Trace,
+) {
+  const edges = new Map<string, Set<string>>();
   const groups = new Map<string, ReturnType<typeof index>>();
   function index(parts: Part[]) {
     const known = masks.get(parts);
@@ -132,14 +89,27 @@ async function polygons(m: Atlas, needed: Set<string>) {
     return items;
   }
   await Promise.all(
-    files.map(async (key) => {
-      const id = key.includes("/") ? key : key.slice(0, 4);
-      const items = index(await read<Part[]>(key));
-      groups.set(id, (groups.get(id) ?? []).concat(items));
+    [...needed].map(async (id) => {
+      const keys = files.get(id) ?? [];
+      d.requested.push(...keys);
+      try {
+        const shards = await Promise.all(keys.map(loadShard));
+        if (!shards.length) return;
+        const parts = shards.flatMap((s) => index(s.parts));
+        groups.set(id, parts);
+        if (shards[0].pairs)
+          edges.set(id, new Set(shards.flatMap((s) => [...s.pairs!])));
+        d.loaded.push(id);
+        d.names += parts.filter((x) => x.part[0]).length;
+      } catch (error) {
+        d.failed.push(id);
+        console.warn("Boundary polygon request failed", id, error);
+      }
     }),
   );
   return {
     groups,
+    edges,
     at(sources: string[], xy: XY): Region | undefined {
       const { lng, lat } = m.unproject(xy).wrap();
       let hit: Region | undefined;
@@ -152,6 +122,13 @@ async function polygons(m: Atlas, needed: Set<string>) {
           if (lng < w || lng > e || lat < s || lat > n || !inside(lng, lat))
             continue;
           if (hit && hit.id !== id) return;
+          if (
+            !name?.trim() ||
+            /^(null|unknown|unnamed|n\/a)$/i.test(name.trim())
+          ) {
+            reject(d, "missing name");
+            return;
+          }
           hit = {
             id,
             name:
@@ -192,7 +169,7 @@ function samples(m: Atlas, track: Track, w: number, h: number, out: Sample[]) {
       const f = (t - d[lo]) / (d[hi] - d[lo]);
       return path[lo].map((a, j) => a + f * (path[hi][j] - a));
     }
-    const count = Math.max(1, Math.ceil(len / 14));
+    const count = Math.max(1, Math.ceil(len / 9));
     for (let j = 0; j < count; j++) {
       const t = ((j + 0.5) * len) / count;
       const [x, y] = point(t);
@@ -253,6 +230,7 @@ function place(
   lines: Track[],
   geo: Awaited<ReturnType<typeof polygons>>,
   previous: Map<string, XY>,
+  d: Trace,
 ) {
   const canvas = m.getCanvas(),
     w = canvas.clientWidth,
@@ -280,103 +258,166 @@ function place(
   for (const line of lines)
     if (line.sources.every((k) => geo.groups.has(k)))
       samples(m, line, w, h, choices);
+    else reject(d, "polygon set incomplete");
   // Retain a nearby valid segment across small pans, with a bounded
   // preference so it yields to a much more central candidate.
   const old = [...previous.values()].map((p) => m.project(p));
   for (const c of choices)
     if (old.some((p) => Math.hypot(c.x - p.x, c.y - p.y) < 18)) c.score -= 48;
+  if (!choices.length) reject(d, "no suitable visible segment");
   choices.sort((a, b) => a.track.rank - b.track.rank || a.score - b.score);
   const placed = new Map<string, XY>();
   const output = document.createDocumentFragment();
-  const used = new Set<string>();
+  const used = new Map<string, XY>();
   const centers: XY[] = [];
   let probes = 0;
   for (const { x, y, u, v, track } of choices) {
     if (
       placed.size >= Math.max(2, Math.min(5, Math.floor((w * h) / 140000))) ||
       probes > 1600
-    )
+    ) {
+      reject(d, "viewport budget");
       break;
-    if (centers.some(([a, b]) => Math.hypot(a - x, b - y) < 160)) continue;
+    }
+    if (centers.some(([a, b]) => Math.hypot(a - x, b - y) < 160)) {
+      reject(d, "spacing");
+      continue;
+    }
 
     probes++;
     const offset = (s: number): XY => [x - v * s, y + u * s];
     const at = (p: XY) => geo.at(track.sources, p);
-    // Two explicit ISO codes let us tolerate a little more generalisation
-    // of the 1:10m national mask while still checking the glyph anchors.
-    const distance = track.rank === 0 ? 20 : 17;
-    const anchors = [offset(-distance), offset(distance)];
-    const left = at(anchors[0]),
-      right = at(anchors[1]);
-    if (!left || !right || left.id === right.id || left.name === right.name)
-      continue;
-    const pair = track.rank + ":" + [left.id, right.id].sort().join(":");
-    if (placed.has(pair) || used.has(left.id) || used.has(right.id)) continue;
-    // Require a single crossing near the stroke. Reject mismatched vintages,
-    // junctions and labels whose ends would fall across a neighbouring region.
-    const inner = track.rank === 0 ? 17 : 11;
-    if (
-      at(offset(-inner))?.id !== left.id ||
-      at(offset(inner))?.id !== right.id
-    )
-      continue;
-    const angle = Math.atan2(v * Math.sign(u || 1), Math.abs(u));
-    const tilt = Math.abs(angle) < 0.18 ? 0 : angle;
-    const cos = Math.cos(tilt),
-      sin = Math.sin(tilt);
-    const group = document.createElement("div");
-    group.dataset.pair = pair;
-    const boxes: Box[] = [];
-    const ok = [left, right].every(({ name, id }, i) => {
-      const [px, py] = anchors[i];
-      const half = ctx.measureText(name).width / 2 + 3;
-      for (const t of [-0.88, 0.88])
-        if (at([px + half * t * cos, py + half * t * sin])?.id !== id)
-          return false;
-      const dx = half * cos + 8 * Math.abs(sin),
-        dy = half * Math.abs(sin) + 8 * cos;
-      const box: Box = [px - dx, py - dy, px + dx, py + dy];
+    // Allow extra space for generalized national masks or long names.
+    for (const distance of track.rank === 0 ? [20] : [17, 20]) {
+      const anchors = [offset(-distance), offset(distance)];
+      const left = at(anchors[0]),
+        right = at(anchors[1]);
+      if (!left || !right || left.id === right.id || left.name === right.name) {
+        reject(d, "missing, same or ambiguous owner");
+        continue;
+      }
+      if (track.required?.some((id) => id !== left.id && id !== right.id)) {
+        reject(d, "national code mismatch");
+        continue;
+      }
+      const edges = geo.edges.get(track.sources[0]);
+      if (edges && !edges.has(edgeKey(left.id, right.id))) {
+        reject(d, "no shared polygon arc");
+        continue;
+      }
+
+      const pair = track.rank + ":" + [left.id, right.id].sort().join(":");
+      const repeats = [left, right].some(({ id }) => {
+        const last = used.get(id);
+        return last && Math.hypot(last[0] - x, last[1] - y) < 270;
+      });
+      if (placed.has(pair) || repeats) {
+        reject(d, "duplicate");
+        continue;
+      }
+      // Require a single crossing near the stroke. Reject mismatched vintages,
+      // junctions and labels whose ends would fall across a neighbouring region.
+      const inner = track.rank === 0 ? 17 : 11;
       if (
-        box[0] < 6 ||
-        box[1] < 6 ||
-        box[2] > w - 6 ||
-        box[3] > h - 6 ||
-        blocked.some((b) => overlaps(box, b))
-      )
-        return false;
-      if (
-        m.queryRenderedFeatures(
-          [
-            [box[0], box[1]],
-            [box[2], box[3]],
-          ],
-          { layers: symbols },
-        ).length ||
-        m.queryRenderedFeatures([px, py], { layers: ["water"] }).length
-      )
-        return false;
-      boxes.push(box);
-      const el = document.createElement("span");
-      el.textContent = name;
-      el.dataset.id = id;
-      el.style.cssText =
-        "left:" +
-        px +
-        "px;top:" +
-        py +
-        "px;transform:translate(-50%,-50%) rotate(" +
-        tilt +
-        "rad)";
-      group.append(el);
-      return true;
-    });
-    if (!ok) continue;
-    blocked.push(...boxes);
-    centers.push([x, y]);
-    used.add(left.id);
-    used.add(right.id);
-    placed.set(pair, m.unproject([x, y]).toArray() as XY);
-    output.append(group);
+        at(offset(-inner))?.id !== left.id ||
+        at(offset(inner))?.id !== right.id
+      ) {
+        reject(d, "line and polygons disagree");
+        continue;
+      }
+      d.anchors++;
+      const angle = Math.atan2(v * Math.sign(u || 1), Math.abs(u));
+      // A meander can have a different long-axis bearing than its tangent.
+      // Try a close alternative on the same verified pair, never moving just one owner.
+      const base = Math.abs(angle) < 0.18 ? 0 : angle;
+      let found = false;
+      for (const turn of distance === 20 ? [0, 0.26, -0.26] : [0]) {
+        const tilt = Math.atan(Math.tan(base + turn));
+        const cos = Math.cos(tilt),
+          sin = Math.sin(tilt);
+        const size =
+          distance === 20 || Math.max(left.name.length, right.name.length) > 10
+            ? 11
+            : 12;
+        ctx.font = "italic bold " + size + "px Georgia,serif";
+        const group = document.createElement("div");
+        group.dataset.pair = pair;
+        const boxes: Box[] = [];
+        const ok = [left, right].every(({ name, id }, i) => {
+          const [px, py] = anchors[i];
+          const half = ctx.measureText(name).width / 2 + 1;
+          for (const t of [-0.8, 0.8])
+            if (at([px + half * t * cos, py + half * t * sin])?.id !== id) {
+              reject(d, "label ends outside");
+              return false;
+            }
+          const dx = half * cos + 8 * Math.abs(sin),
+            dy = half * Math.abs(sin) + 8 * cos;
+          const box: Box = [px - dx, py - dy, px + dx, py + dy];
+          if (
+            box[0] < 6 ||
+            box[1] < 6 ||
+            box[2] > w - 6 ||
+            box[3] > h - 6 ||
+            blocked.some((b) => overlaps(box, b))
+          ) {
+            reject(d, "outside viewport or overlay collision");
+            return false;
+          }
+          // Test a rotated text strip instead of its entire enclosing box.
+          if (m.queryRenderedFeatures([px, py], { layers: ["water"] }).length) {
+            reject(d, "water");
+            return false;
+          }
+          const chunks = Math.abs(sin * cos) > 0.13 ? Math.ceil(half / 11) : 1;
+          const rx = (half / chunks) * cos + 7 * Math.abs(sin),
+            ry = (half / chunks) * Math.abs(sin) + 7 * cos;
+          for (let j = 0; j < chunks; j++) {
+            const t = half * ((2 * j + 1) / chunks - 1);
+            const a = px + t * cos,
+              b = py + t * sin;
+            if (
+              m.queryRenderedFeatures(
+                [
+                  [a - rx, b - ry],
+                  [a + rx, b + ry],
+                ],
+                { layers: symbols },
+              ).length
+            ) {
+              reject(d, "map text collision");
+              return false;
+            }
+          }
+          boxes.push(box);
+          const el = document.createElement("span");
+          el.textContent = name;
+          el.dataset.id = id;
+          el.style.cssText =
+            "left:" +
+            px +
+            "px;top:" +
+            py +
+            "px;transform:translate(-50%,-50%) rotate(" +
+            tilt +
+            "rad)";
+          el.style.fontSize = size + "px";
+          group.append(el);
+          return true;
+        });
+        if (!ok) continue;
+        d.rendered.push([pair, left.name, right.name]);
+        blocked.push(...boxes);
+        centers.push([x, y]);
+        used.set(left.id, [x, y]);
+        used.set(right.id, [x, y]);
+        placed.set(pair, m.unproject([x, y]).toArray() as XY);
+        output.append(group);
+        found = true;
+        break;
+      }
+      if (found) break;
+    }
   }
   return { output, placed };
 }
@@ -393,6 +434,9 @@ export function sideLabels(m: Atlas) {
     generation++;
     clearTimeout(timer);
     overlay.hidden = true;
+    previous.clear();
+    overlay.replaceChildren();
+    delete overlay.dataset.trace;
   }
   function schedule() {
     clearTimeout(timer);
@@ -402,23 +446,27 @@ export function sideLabels(m: Atlas) {
       return;
     }
     timer = window.setTimeout(async () => {
+      const trace = diagnostics();
+      const publish = () => {
+        if (new URLSearchParams(location.search).has("debugBorders")) {
+          overlay.dataset.trace = JSON.stringify(trace);
+          console.debug("Boundary diagnostics", trace);
+        }
+      };
       try {
         const features = m.queryRenderedFeatures({ layers });
-        if (
-          features.some((f) => f.properties.admin_level === 2) &&
-          !countryCodes
-        )
-          countryCodes = await (
-            await fetch("/admin/countries/index.json")
-          ).json();
-        const lines = tracks(features).filter(
-          (t) => t.rank < 3 || m.getZoom() >= (t.rank === 3 ? 11 : 13),
+        const { lines, files } = await plan(m, features, trace);
+        if (token !== generation) return;
+        const geo = await polygons(
+          m,
+          files,
+          new Set(lines.flatMap((l) => l.sources)),
+          trace,
         );
         if (token !== generation) return;
-        const geo = await polygons(m, new Set(lines.flatMap((l) => l.sources)));
-        if (token !== generation) return;
         const start = performance.now();
-        const { output, placed } = place(m, lines, geo, previous);
+        const { output, placed } = place(m, lines, geo, previous, trace);
+        publish();
         if (import.meta.env.DEV)
           overlay.dataset.duration = String(performance.now() - start);
         previous = placed;
@@ -430,6 +478,8 @@ export function sideLabels(m: Atlas) {
         overlay.hidden = false;
       } catch (error) {
         if (token !== generation) return;
+        trace.failed.push(String(error));
+        publish();
         console.warn("Boundary labels unavailable", error);
         overlay.hidden = true;
       }
@@ -442,6 +492,7 @@ export function sideLabels(m: Atlas) {
     bearing = 0;
   m.on("movestart", () => {
     generation++;
+    delete overlay.dataset.trace;
     clearTimeout(timer);
   });
   m.on("move", () => {
@@ -451,6 +502,14 @@ export function sideLabels(m: Atlas) {
     }
     const p = m.project(origin);
     overlay.style.transform = "translate(" + p.x + "px," + p.y + "px)";
+  });
+  m.on("sourcedata", (e) => {
+    if (
+      (e.sourceId === "atlas" || e.sourceId === "divisions") &&
+      e.isSourceLoaded &&
+      !m.isMoving()
+    )
+      schedule();
   });
   m.on("idle", schedule);
   m.on("moveend", schedule);
