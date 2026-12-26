@@ -279,7 +279,7 @@ footer span {
 .symbols div {
   position: static;
   box-shadow: none;
-  width: 215px;
+  width: min(266px, 90vw);
   padding: 6px 16px 12px;
   max-height: calc(100dvh - 180px);
   overflow: auto;
@@ -306,4 +306,27 @@ footer span {
   .symbols div {
     max-height: calc(100dvh - 285px);
   }
+}
+@font-face {
+  font-family: "Noto Serif";
+  src: url("/serif/noto-serif-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+.symbols b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 5px;
+}
+.symbols b::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: #332f2940;
+}
+.symbols .frame-note {
+  font-size: 11px;
+  line-height: 1.3;
+  margin: 4px 0;
 }

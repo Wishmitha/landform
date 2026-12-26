@@ -1,5 +1,12 @@
+import { Fragment } from "react";
 import { connectFeatures, featureAt } from "./features";
-import { key as featureKey, icons, featureLayers } from "./symbols";
+import {
+  key as featureKey,
+  legendType,
+  settlementGlyphs,
+  icons,
+  featureLayers,
+} from "./symbols";
 import { lineKey } from "./boundaries";
 import { sideLabels } from "./sides";
 import { connectBoundaries, hierarchy } from "./boundaries";
@@ -54,6 +61,7 @@ function App() {
     try {
       const m = (map.current = new gl.Map({
         container: "map",
+        transformRequest: settlementGlyphs,
         style,
         bounds: [
           [-179.9, -62],
@@ -323,17 +331,32 @@ function App() {
       <details className="symbols">
         <summary>Map symbols</summary>
         <div>
-          <b>Population & geography</b>
+          <b>Settlement population</b>
           {Array.from(featureKey, ([id, title]) => (
-            <span key={id}>
-              <img
-                alt=""
-                width="24"
-                height="24"
-                src={icons.get(id)!.toDataURL()}
-              />
-              {title}
-            </span>
+            <Fragment key={id}>
+              {id === "capital2" && <b>Capital overlay</b>}
+              {id === "peak" && <b>Geography</b>}
+              <span style={legendType(id)}>
+                <img
+                  alt=""
+                  width="24"
+                  height="24"
+                  src={icons.get(id)!.toDataURL()}
+                />
+                {title}
+              </span>
+              {id === "capital2" && (
+                <span className="frame-note">
+                  <img
+                    alt=""
+                    width="24"
+                    height="24"
+                    src={icons.get("capital0")!.toDataURL()}
+                  />
+                  Outer frame applies to every population band.
+                </span>
+              )}
+            </Fragment>
           ))}
           <span>
             <i />
