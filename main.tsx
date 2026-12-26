@@ -334,7 +334,7 @@ function App() {
           <b>Settlement population</b>
           {Array.from(featureKey, ([id, title]) => (
             <Fragment key={id}>
-              {id === "capital2" && <b>Capital overlay</b>}
+              {id === "capital2" && <b>Capital inset</b>}
               {id === "peak" && <b>Geography</b>}
               <span style={legendType(id)}>
                 <img
@@ -353,7 +353,7 @@ function App() {
                     height="24"
                     src={icons.get("capital0")!.toDataURL()}
                   />
-                  Outer frame applies to every population band.
+                  Red marks a national capital. Shape and size show population.
                 </span>
               )}
             </Fragment>

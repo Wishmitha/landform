@@ -126,14 +126,6 @@ bands.forEach(({ title, diameter, line, centre }, i) => {
   for (const capital of [false, true]) {
     draw((capital ? "capital" : "pop") + i, capital ? "" : title, (c) => {
       const paper = "#fffced";
-      if (capital) {
-        c.strokeStyle = paper;
-        c.lineWidth = 3.5;
-        c.strokeRect(-10, -10, 20, 20);
-        c.strokeStyle = ink;
-        c.lineWidth = 1.2;
-        c.strokeRect(-10, -10, 20, 20);
-      }
       function shape(d: number) {
         c.beginPath();
         if (i === 0) c.rect(-d / 2, -d / 2, d, d);
@@ -144,6 +136,10 @@ bands.forEach(({ title, diameter, line, centre }, i) => {
       c.lineWidth = 2;
       c.fill();
       c.stroke();
+      if (capital) {
+        c.fillStyle = "#c62828";
+        c.fill();
+      }
       shape(diameter - line);
       c.strokeStyle = i === bands.length - 1 ? "#6b6861" : ink;
       c.lineWidth = line;
@@ -205,7 +201,7 @@ function settlementLayout(
     "text-letter-spacing": capital ? 0.045 : 0.01,
     "text-variable-anchor": ["left", "right", "top", "bottom"],
     "text-radial-offset": capital
-      ? 0.86
+      ? 0.68
       : byBand((b) => (b.diameter / 2 + 4) / b.size),
     "text-padding": 3,
     "text-optional": false,

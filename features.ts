@@ -1,5 +1,16 @@
 import type { Map as Atlas, GeoJSONSource, Point } from "maplibre-gl";
 import { icons, settlement, featureLayers } from "./symbols";
+type Population = {
+  source: string;
+  id: string;
+  country: string;
+  year: number;
+  scope: string;
+  status: string;
+  alias?: string;
+  plausibility?: string;
+  reference?: string;
+};
 type Row = [
   string,
   number,
@@ -7,10 +18,11 @@ type Row = [
   string,
   string,
   number | null,
-  (string | number)?,
+  (string | number | null)?,
+  Population?,
 ];
 const cache = new Map<number, Promise<Row[]>>();
-async function load(id: number) {
+async function load(id: number | "population") {
   const res = await fetch("/features/" + id + ".gz");
   if (!res.ok) throw Error("Feature shard " + id);
   const bytes = new Uint8Array(await res.arrayBuffer());
@@ -53,12 +65,19 @@ function collect(
     points: GeoJSON.Feature<GeoJSON.Point>[] = [];
   const places = new Map<string, Row[]>();
   const natural: Row[] = [];
+  const claims = new Map<string, number>();
+  const pending: (() => void)[] = [];
+  const upgraded = new Set(rows.filter((r) => r[7]).map((r) => r[4]));
   for (const row of rows) {
     if (["place", "capital", "metro"].includes(row[0])) {
-      const k = normalize(row[3]);
-      const list = places.get(k) ?? [];
-      list.push(row);
-      places.set(k, list);
+      if (!row[7] && upgraded.has(row[4])) continue;
+      for (const k of new Set(
+        [row[3], row[7]?.alias ?? row[3]].map(normalize),
+      )) {
+        const list = places.get(k) ?? [];
+        list.push(row);
+        places.set(k, list);
+      }
     } else natural.push([...row]);
   }
   function add(
@@ -144,8 +163,17 @@ function collect(
         ),
       ].filter(
         (r) =>
+          (!r[7] || !p.iso_a2 || r[7].country === p.iso_a2) &&
           distance(row, r) <
-          (type === "city" ? 3000 : type === "town" ? 1200 : 450),
+            (r[7]?.source === "UN WUP" &&
+            r[0] === "capital" &&
+            Number(p.capital) === 2
+              ? 8000
+              : type === "city"
+                ? 3000
+                : type === "town"
+                  ? 1200
+                  : 450),
       );
       function unique(prefix: string) {
         const matches = candidates.filter((r) => r[4].startsWith(prefix));
@@ -156,57 +184,76 @@ function collect(
         ne = unique("e");
       const capital =
         Number(p.capital) === 2 || gn?.[0] === "capital" || ne?.[6] === 1;
-      const stat = osm ?? (gn?.[5] ? gn : ne);
-      const pop = stat?.[5] ?? null;
-      const min = capital
-        ? 2
-        : pop
-          ? pop >= 1e6
-            ? 3
-            : pop >= 500000
-              ? 4
-              : pop >= 100000
-                ? 5
-                : pop >= 10000
-                  ? 7
-                  : pop >= 1000
-                    ? 9
-                    : 11
-          : type === "city"
-            ? rank <= 3
-              ? 4
-              : 6
-            : type === "town"
-              ? 8
-              : type === "village"
-                ? 11
-                : 13;
-      if (z < min) continue;
-      const scope =
-        stat === osm
-          ? "OSM place · " + (osm?.[6] || "year unknown")
-          : stat === gn
-            ? "GeoNames place · year unknown"
-            : "Natural Earth metro estimate · year unknown";
-      add(
-        row,
-        capital
-          ? "capitals"
-          : type === "city"
-            ? "cities"
-            : type === "town"
-              ? "towns"
-              : "villages",
-        settlement(pop, capital),
-        pop ? -pop : rank,
-        "OSM · OpenFreeMap",
-        pop
-          ? pop.toLocaleString("en") + " people · " + scope
-          : "Population unknown",
-        capital,
-      );
+      // Reject competing claims even when one of the labels will be hidden by collisions.
+      const stat = gn?.[7] ? gn : (osm ?? (gn?.[5] ? gn : ne));
+      if (stat) claims.set(stat[4], (claims.get(stat[4]) ?? 0) + 1);
+      pending.push(() => {
+        const selected = stat && claims.get(stat[4]) === 1 ? stat : undefined;
+        const info = selected?.[7];
+        const pop = selected?.[5] ?? null;
+        const min = capital
+          ? 2
+          : pop
+            ? pop >= 1e6
+              ? 3
+              : pop >= 500000
+                ? 4
+                : pop >= 100000
+                  ? 5
+                  : pop >= 10000
+                    ? 7
+                    : pop >= 1000
+                      ? 9
+                      : 11
+            : type === "city"
+              ? rank <= 3
+                ? 4
+                : 6
+              : type === "town"
+                ? 8
+                : type === "village"
+                  ? 11
+                  : 13;
+        if (z < min) return;
+        const scope = info
+          ? [
+              info.source + " " + info.id,
+              info.year,
+              info.scope,
+              info.status,
+              info.plausibility && info.plausibility + " plausibility",
+              info.reference && "reference " + info.reference,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : selected === osm
+            ? "OSM place · scope unspecified · " +
+              (osm?.[6] || "year unknown") +
+              " · method unknown"
+            : selected === gn
+              ? "GeoNames place · scope unspecified · year and method unknown"
+              : "Natural Earth metro estimate · year unknown";
+        add(
+          row,
+          capital
+            ? "capitals"
+            : type === "city"
+              ? "cities"
+              : type === "town"
+                ? "towns"
+                : "villages",
+          settlement(pop, capital),
+          pop ? -pop : rank,
+          "OSM · OpenFreeMap",
+          pop
+            ? pop.toLocaleString("en") + " people · " + scope
+            : "Population unknown",
+          capital,
+        );
+      });
     }
   }
+  for (const render of pending) render();
   // Prefer tile anchors for summits, tagged extracts for falls. Never transfer a nearby unnamed measurement.
   const enriched = new WeakSet<Row>();
   const volcanoClass = new WeakSet<Row>();
@@ -322,6 +369,7 @@ function collect(
 export function connectFeatures(m: Atlas, fail: () => void) {
   let timer = 0,
     revision = 0;
+  let population: Promise<Row[]> | undefined;
   const index = fetch("/features/index.json")
     .then((r) => r.json() as Promise<number[][]>)
     .catch(() => null);
@@ -342,6 +390,11 @@ export function connectFeatures(m: Atlas, fail: () => void) {
       min <= z && t >= s && b <= n && overlaps(l, r) ? [i] : [],
     );
     const rows: Row[] = [];
+    if (z >= 2)
+      population ??= load("population").catch(() => {
+        fail();
+        return [];
+      });
     for (let i = 0; i < selected.length; i += 6) {
       if (version !== revision) return;
       const batch = await Promise.all(
@@ -355,6 +408,15 @@ export function connectFeatures(m: Atlas, fail: () => void) {
       for (const part of batch)
         for (const row of part) if (near(row[1], row[2])) rows.push(row);
     }
+    if (version !== revision) return;
+    if (z >= 2 && population)
+      for (const row of await population)
+        if (
+          row[2] >= s - 0.04 &&
+          row[2] <= n + 0.04 &&
+          overlaps(row[1] - 0.14, row[1] + 0.14)
+        )
+          rows.push(row);
     if (version !== revision) return;
     const features = collect(m, rows, near);
     m.getSource<GeoJSONSource>("gazetteer")?.setData({
