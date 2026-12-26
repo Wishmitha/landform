@@ -249,7 +249,7 @@ function place(
   const root = canvas.getBoundingClientRect();
   const blocked: Box[] = [];
   for (const el of document.querySelectorAll(
-    "aside,nav,.maplibregl-ctrl,.maplibregl-popup",
+    "aside,.symbols,nav,.maplibregl-ctrl,.maplibregl-popup",
   )) {
     const r = el.getBoundingClientRect();
     blocked.push([

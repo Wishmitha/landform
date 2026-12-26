@@ -1,7 +1,8 @@
+import { featureLayers } from "./symbols";
 import { borders, names, attribution } from "./boundaries";
 import gl, {
   type StyleSpecification,
-  type LayerSpecification,
+  type SymbolLayerSpecification,
   type FilterSpecification,
 } from "maplibre-gl";
 import contour from "maplibre-contour";
@@ -49,7 +50,7 @@ function label(
   size: number,
   filter?: FilterSpecification,
   color = "#24312c",
-): LayerSpecification {
+): SymbolLayerSpecification {
   return {
     id,
     type: "symbol",
@@ -64,7 +65,7 @@ function label(
         ["get", "name:latin"],
         ["get", "name"],
       ],
-      "text-font": font,
+      "text-font": id === "seas" ? ["Noto Sans Italic"] : font,
       "text-size": size,
       "text-letter-spacing": id === "countries" ? 0.14 : 0.025,
       "text-transform": id === "countries" ? "uppercase" : "none",
@@ -82,14 +83,25 @@ export const groups = {
   "Administrative borders": borders.map((l) => l.id),
   "Boundary-side labels": [],
   "Subdivision names": names.map((l) => l.id),
-  Rivers: ["rivers"],
-  "City labels": ["cities", "towns", "villages"],
+  Rivers: ["rivers", "riverNames"],
+  "Feature labels": [],
+  Peaks: ["peaks"],
+  Waterfalls: ["falls"],
+  "Volcanoes & passes": ["volcanoes", "passes"],
+  "Ranges & deserts": ["regions"],
+  Settlements: ["cities", "towns", "villages", "capitals"],
   Contours: ["lines", "altitudes"],
 };
 export const style: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
+    gazetteer: {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+      attribution:
+        '<a href="/features/credits.html" target="_blank">GeoNames · Natural Earth · Wikidata</a>',
+    },
     divisions: {
       type: "geojson",
       data: { type: "FeatureCollection", features: [] },
@@ -219,10 +231,24 @@ export const style: StyleSpecification = {
         "text-halo-width": 1,
       },
     },
-    label("villages", "place", 11, 11, ["in", "class", "village", "hamlet"]),
-    label("towns", "place", 8, 12, ["==", "class", "town"]),
-    label("peaks", "mountain_peak", 8, 11, undefined, "#583729"),
-    label("cities", "place", 4, 14, ["==", "class", "city"]),
+    {
+      ...label(
+        "riverNames",
+        "waterway",
+        8,
+        11,
+        ["==", "class", "river"],
+        "#23648b",
+      ),
+      layout: {
+        "symbol-placement": "line",
+        "symbol-spacing": 420,
+        "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
+        "text-font": ["Noto Sans Italic"],
+        "text-size": 11,
+        "text-letter-spacing": 0.08,
+      },
+    },
     label(
       "seas",
       "water_name",
@@ -231,6 +257,7 @@ export const style: StyleSpecification = {
       ["in", "class", "ocean", "sea", "lake"],
       "#23648b",
     ),
+    ...featureLayers,
     {
       ...label("countries", "place", 0, 13, ["==", "class", "country"]),
       maxzoom: 7,

@@ -1,0 +1,398 @@
+import type { Map as Atlas, GeoJSONSource, Point } from "maplibre-gl";
+import { icons, settlement, featureLayers } from "./symbols";
+type Row = [
+  string,
+  number,
+  number,
+  string,
+  string,
+  number | null,
+  (string | number)?,
+];
+const cache = new Map<number, Promise<Row[]>>();
+async function load(id: number) {
+  const res = await fetch("/features/" + id + ".gz");
+  if (!res.ok) throw Error("Feature shard " + id);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  return (
+    bytes[0] === 31
+      ? new Response(
+          new Blob([bytes])
+            .stream()
+            .pipeThrough(new DecompressionStream("gzip")),
+        )
+      : new Response(bytes)
+  ).json() as Promise<Row[]>;
+}
+function shard(id: number) {
+  const rows =
+    cache.get(id) ??
+    load(id).catch((e) => {
+      cache.delete(id);
+      throw e;
+    });
+  cache.delete(id);
+  cache.set(id, rows);
+  if (cache.size > 32) cache.delete(cache.keys().next().value!);
+  return rows;
+}
+const normalize = (name: string) =>
+  name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\p{M}\p{P}\p{Z}]/gu, "");
+const distance = (a: Row, b: Row) =>
+  111000 *
+  Math.hypot((a[1] - b[1]) * Math.cos((a[2] * Math.PI) / 180), a[2] - b[2]);
+function collect(
+  m: Atlas,
+  rows: Row[],
+  near: (x: number, y: number) => boolean,
+) {
+  const z = m.getZoom(),
+    points: GeoJSON.Feature<GeoJSON.Point>[] = [];
+  const places = new Map<string, Row[]>();
+  const natural: Row[] = [];
+  for (const row of rows) {
+    if (["place", "capital", "metro"].includes(row[0])) {
+      const k = normalize(row[3]);
+      const list = places.get(k) ?? [];
+      list.push(row);
+      places.set(k, list);
+    } else natural.push([...row]);
+  }
+  function add(
+    row: Row,
+    layer: string,
+    icon: string,
+    order: number,
+    source: string,
+    measure = "",
+    capital = false,
+  ) {
+    const [kind, x, y, name, id] = row;
+    const detail = [
+      name +
+        " · " +
+        (capital
+          ? "National capital"
+          : kind === "fall"
+            ? "Waterfall"
+            : kind === "range"
+              ? "Mountain range"
+              : kind),
+      y.toFixed(5) + "°, " + x.toFixed(5) + "°",
+      measure,
+      source,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    points.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [x, y] },
+      properties: {
+        id,
+        layer,
+        name,
+        icon,
+        order,
+        detail,
+        caption:
+          name +
+          (measure &&
+          !["cities", "capitals", "villages", "towns"].includes(layer)
+            ? "\n" + measure.split(" · ")[0]
+            : ""),
+      },
+    });
+  }
+  const seen = new Set<string>();
+  for (const sourceLayer of ["place", "mountain_peak"]) {
+    if (sourceLayer === "mountain_peak" && z < 7) continue;
+    for (const f of m.querySourceFeatures("atlas", { sourceLayer })) {
+      if (f.geometry.type !== "Point") continue;
+      const [x, y] = f.geometry.coordinates,
+        p = f.properties;
+      const name = p["name:en"] || p["name:latin"] || p.name;
+      if (!name || !near(x, y)) continue;
+      const type = p.class,
+        rank = Number(p.rank ?? 99);
+      const id = sourceLayer + ":" + (f.id ?? [x, y, name].join("/"));
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (sourceLayer === "mountain_peak") {
+        const kind = type === "saddle" ? "pass" : type;
+        if (["peak", "pass", "volcano"].includes(kind))
+          natural.push([
+            kind,
+            x,
+            y,
+            name,
+            id,
+            p.ele != null && Number.isFinite(+p.ele) ? +p.ele : null,
+            rank,
+          ]);
+        continue;
+      }
+      if (!["city", "town", "village", "hamlet"].includes(type)) continue;
+      const row: Row = [type, x, y, name, id, null];
+      const candidates = [
+        ...new Set(
+          [name, p.name, p["name:latin"]]
+            .filter(Boolean)
+            .flatMap((n) => places.get(normalize(n)) ?? []),
+        ),
+      ].filter(
+        (r) =>
+          distance(row, r) <
+          (type === "city" ? 3000 : type === "town" ? 1200 : 450),
+      );
+      function unique(prefix: string) {
+        const matches = candidates.filter((r) => r[4].startsWith(prefix));
+        return matches.length === 1 ? matches[0] : undefined;
+      }
+      const osm = unique("n"),
+        gn = unique("g"),
+        ne = unique("e");
+      const capital =
+        Number(p.capital) === 2 || gn?.[0] === "capital" || ne?.[6] === 1;
+      const stat = osm ?? (gn?.[5] ? gn : ne);
+      const pop = stat?.[5] ?? null;
+      const min = capital
+        ? 2
+        : pop
+          ? pop >= 1e6
+            ? 3
+            : pop >= 500000
+              ? 4
+              : pop >= 100000
+                ? 5
+                : pop >= 10000
+                  ? 7
+                  : pop >= 1000
+                    ? 9
+                    : 11
+          : type === "city"
+            ? rank <= 3
+              ? 4
+              : 6
+            : type === "town"
+              ? 8
+              : type === "village"
+                ? 11
+                : 13;
+      if (z < min) continue;
+      const scope =
+        stat === osm
+          ? "OSM place · " + (osm?.[6] || "year unknown")
+          : stat === gn
+            ? "GeoNames place · year unknown"
+            : "Natural Earth metro estimate · year unknown";
+      add(
+        row,
+        capital
+          ? "capitals"
+          : type === "city"
+            ? "cities"
+            : type === "town"
+              ? "towns"
+              : "villages",
+        settlement(pop, capital),
+        pop ? -pop : rank,
+        "OSM · OpenFreeMap",
+        pop
+          ? pop.toLocaleString("en") + " people · " + scope
+          : "Population unknown",
+        capital,
+      );
+    }
+  }
+  // Prefer tile anchors for summits, tagged extracts for falls. Never transfer a nearby unnamed measurement.
+  const enriched = new WeakSet<Row>();
+  const volcanoClass = new WeakSet<Row>();
+  const groups = new Map<string, Row[]>();
+  const fallsByItem = new Map<string, Row>();
+  const priority = (r: Row) =>
+    r[4].startsWith("mountain")
+      ? 0
+      : r[5]
+        ? r[4].startsWith("g")
+          ? 2
+          : 1
+        : r[4].startsWith("g")
+          ? 4
+          : 3;
+  natural.sort((a, b) => priority(a) - priority(b));
+  for (const r of natural) {
+    const [kind, , , name, id, val, meta] = r;
+    const region = kind === "range" || kind === "desert";
+    if (region && (z < Number(meta) || z > 8)) continue;
+    const k = (kind === "volcano" ? "peak" : kind) + normalize(name);
+    const list = groups.get(k) ?? [];
+    if (kind === "fall" && typeof meta === "string" && /^Q\d+$/.test(meta)) {
+      const same = fallsByItem.get(meta);
+      if (same && distance(same, r) < 500) continue;
+      fallsByItem.set(meta, r);
+    }
+    const previous = list.find(
+      (a) => distance(a, r) < (region ? 500000 : kind === "fall" ? 300 : 500),
+    );
+    if (previous) {
+      if (
+        kind === "volcano" &&
+        previous[0] === "peak" &&
+        distance(previous, r) < 150
+      ) {
+        previous[0] = "volcano";
+        volcanoClass.add(previous);
+      }
+      if (
+        previous[5] == null &&
+        val != null &&
+        distance(previous, r) < 150 &&
+        previous[4].startsWith("mountain") &&
+        id.startsWith("g")
+      ) {
+        previous[5] = val;
+        enriched.add(previous);
+      }
+      continue;
+    }
+    list.push(r);
+    groups.set(k, list);
+  }
+  // Fixed Mercator cells keep a regional selection stable while panning.
+  const cells = new Set<string>();
+  const scale = (512 * 2 ** Math.floor(z)) / (z < 10 ? 105 : 72);
+  const candidates = Array.from(groups.values())
+    .flat()
+    .sort((a, b) => (b[5] ?? -1000) - (a[5] ?? -1000));
+  for (const row of candidates) {
+    const [kind, , , , id, val, meta] = row;
+    const tile = id.startsWith("mountain"),
+      gn = id.startsWith("g"),
+      fall = kind === "fall";
+    const region = kind === "range" || kind === "desert";
+    const rank = tile ? Number(meta) : 0;
+    if (fall && z < (val && val >= 50 ? 6 : val ? 8 : 10)) continue;
+    if (tile && z < 10 && rank > Math.pow(3, Math.floor(z) - 6)) continue;
+    if (kind === "peak" && z < 12) {
+      const cell =
+        Math.floor((row[1] * scale) / 360) +
+        "/" +
+        Math.floor(
+          (Math.asinh(Math.tan((row[2] * Math.PI) / 180)) * scale) /
+            (2 * Math.PI),
+        );
+      if (cells.has(cell)) continue;
+      cells.add(cell);
+    }
+    const source = region
+      ? "Natural Earth"
+      : tile
+        ? "OSM · OpenFreeMap"
+        : gn
+          ? "GeoNames " + id.slice(1)
+          : "OSM " + id;
+    const measurement =
+      val == null
+        ? ""
+        : val.toLocaleString("en") +
+          " m · " +
+          (fall
+            ? "vertical drop" + (gn ? " · Wikidata " + meta : "")
+            : "elevation" + (enriched.has(row) ? " · GeoNames" : ""));
+    add(
+      row,
+      region
+        ? "regions"
+        : kind === "pass"
+          ? "passes"
+          : kind === "volcano"
+            ? "volcanoes"
+            : kind + "s",
+      region ? "" : kind,
+      rank - (val ?? 0) / 10000,
+      source + (volcanoClass.has(row) ? " · GeoNames volcano" : ""),
+      measurement,
+    );
+  }
+  return points;
+}
+export function connectFeatures(m: Atlas, fail: () => void) {
+  let timer = 0,
+    revision = 0;
+  const index = fetch("/features/index.json")
+    .then((r) => r.json() as Promise<number[][]>)
+    .catch(() => null);
+  async function update(version: number) {
+    const b = m.getBounds(),
+      z = m.getZoom();
+    const pad = 0.04;
+    const s = b.getSouth() - pad,
+      n = b.getNorth() + pad,
+      w = b.getWest() - pad,
+      e = b.getEast() + pad;
+    const overlaps = (left: number, right: number) =>
+      left + 360 * Math.ceil((w - right) / 360) <= e;
+    const near = (x: number, y: number) => y >= s && y <= n && overlaps(x, x);
+    const manifest = await index;
+    if (!manifest) return fail();
+    const selected = manifest.flatMap(([min, l, b, r, t], i) =>
+      min <= z && t >= s && b <= n && overlaps(l, r) ? [i] : [],
+    );
+    const rows: Row[] = [];
+    for (let i = 0; i < selected.length; i += 6) {
+      if (version !== revision) return;
+      const batch = await Promise.all(
+        selected.slice(i, i + 6).map((id) =>
+          shard(id).catch(() => {
+            fail();
+            return [];
+          }),
+        ),
+      );
+      for (const part of batch)
+        for (const row of part) if (near(row[1], row[2])) rows.push(row);
+    }
+    if (version !== revision) return;
+    const features = collect(m, rows, near);
+    m.getSource<GeoJSONSource>("gazetteer")?.setData({
+      type: "FeatureCollection",
+      features,
+    });
+  }
+  function schedule() {
+    clearTimeout(timer);
+    const version = ++revision;
+    timer = window.setTimeout(
+      () =>
+        update(version).catch((e) => {
+          console.error(e);
+          fail();
+        }),
+      100,
+    );
+  }
+  m.once("style.load", () => {
+    for (const [key, canvas] of icons)
+      m.addImage(key, canvas.getContext("2d")!.getImageData(0, 0, 48, 48), {
+        pixelRatio: 2,
+      });
+    m.on("moveend", schedule);
+    m.on("sourcedata", (e) => {
+      if (e.sourceId === "atlas" && e.isSourceLoaded && !m.isMoving())
+        schedule();
+    });
+    schedule();
+  });
+  m.on("remove", () => {
+    revision++;
+    clearTimeout(timer);
+  });
+}
+export function featureAt(m: Atlas, p: Point) {
+  return m.queryRenderedFeatures(p, {
+    layers: featureLayers.map((l) => l.id),
+  })[0]?.properties.detail;
+}

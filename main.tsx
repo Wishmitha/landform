@@ -1,3 +1,5 @@
+import { connectFeatures, featureAt } from "./features";
+import { key as featureKey, icons, featureLayers } from "./symbols";
 import { lineKey } from "./boundaries";
 import { sideLabels } from "./sides";
 import { connectBoundaries, hierarchy } from "./boundaries";
@@ -65,6 +67,7 @@ function App() {
         renderWorldCopies: true,
         attributionControl: false,
       }));
+      connectFeatures(m, () => report("Some feature data unavailable. Retry"));
       sides.current = sideLabels(m);
       refresh.current = connectBoundaries(m, notify);
       m.addControl(new gl.AttributionControl({ compact: innerWidth < 760 }));
@@ -82,6 +85,7 @@ function App() {
       m.on("movestart", () => open(""));
       m.on("click", async (e) => {
         open("");
+        const detail = featureAt(m, e.point);
         const p = e.lngLat.wrap();
         const coords = p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°";
         m.once("movestart", () => popup.remove());
@@ -103,7 +107,8 @@ function App() {
             reading = "Elevation unavailable";
           }
         }
-        const summary = reading + "\n" + coords;
+        const summary =
+          (detail ? detail + "\n\nMap point · " : "") + reading + "\n" + coords;
         popup.setText(summary);
         const path = await lookup;
         if (path && popup.isOpen()) popup.setText(summary + "\n" + path);
@@ -225,6 +230,13 @@ function App() {
                   checked={layers[key] ?? true}
                   onChange={(e) => {
                     const enabled = e.target.checked;
+                    if (key === "Feature labels")
+                      for (const l of featureLayers)
+                        map.current?.setLayoutProperty(
+                          l.id,
+                          "text-field",
+                          enabled ? l.layout?.["text-field"] : "",
+                        );
                     ids.forEach((id) =>
                       map.current?.setLayoutProperty(
                         id,
@@ -308,6 +320,31 @@ function App() {
           ))}
         </div>
       </aside>
+      <details className="symbols">
+        <summary>Map symbols</summary>
+        <div>
+          <b>Population & geography</b>
+          {Array.from(featureKey, ([id, title]) => (
+            <span key={id}>
+              <img
+                alt=""
+                width="24"
+                height="24"
+                src={icons.get(id)!.toDataURL()}
+              />
+              {title}
+            </span>
+          ))}
+          <span>
+            <i />
+            River
+          </span>
+          <span>
+            <i className="lake" />
+            Lake & ocean
+          </span>
+        </div>
+      </details>
     </>
   );
 }

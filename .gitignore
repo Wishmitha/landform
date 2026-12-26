@@ -4,7 +4,7 @@ dist/
 .vite/
 *.tsbuildinfo
 
-# Local boundary preparation (public/admin is required at runtime)
+# Local data preparation (public/admin and public/features are runtime assets)
 .boundary-cache/
 .venv/
 __pycache__/
