@@ -522,7 +522,7 @@ footer span {
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 /* Keep large accuracy circles inside the map even when a popup extends below it. */
-.maplibregl-canvas-container:has(.location-dot) {
+.maplibregl-canvas-container:has(.location-dot, .search-target) {
   position: absolute;
   inset: 0;
   overflow: clip;
@@ -533,4 +533,59 @@ footer span {
     grid-template-rows: repeat(3, 42px);
     grid-auto-flow: column;
   }
+}
+.suggestions {
+  max-height: calc(100dvh - 84px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.suggestions b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.suggestions button {
+  height: auto;
+  min-height: 44px;
+  padding: 6px;
+  overflow-wrap: anywhere;
+}
+.suggestions svg {
+  flex-shrink: 0;
+}
+.suggestions button span span {
+  display: block;
+  color: #526961;
+  font-size: 11px;
+}
+.suggestions button[aria-selected="true"] {
+  background: #e3eee8;
+}
+.search-target {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #aa254e;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #fffdf3,
+    inset 0 0 0 1px #fffdf3;
+  pointer-events: none;
+  z-index: 3;
+}
+.search-target button {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 16px);
+  transform: translateX(-50%);
+  background: #fffdf3;
+  color: #8e1d40;
+  font: bold 15px Georgia;
+  width: max-content;
+  max-width: min(240px, 68vw);
+  height: auto;
+  padding: 7px 11px;
+  pointer-events: auto;
+  box-shadow: 0 1px 5px #26383155;
+  overflow-wrap: anywhere;
 }

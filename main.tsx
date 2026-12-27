@@ -16,25 +16,13 @@ import { connectBoundaries } from "./boundaries";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import gl from "maplibre-gl";
-import {
-  MountainSnow,
-  Search,
-  Layers,
-  Globe2,
-  Plus,
-  Minus,
-  MapPin,
-} from "lucide-react";
+import { MountainSnow, Layers, Globe2, Plus, Minus } from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
 import { style, groups, colors, heights } from "./atlas";
 
-type Place = [string, number, number, number];
-const bookmarks: Place[] = [
-  ["Scotland", -4.25, 56.8, 6],
-  ["Galle & Matara, Sri Lanka", 80.426, 6.025, 10],
-  ["Himalayas", 86.9, 27.97, 8],
-];
+import { SearchBox } from "./SearchBox";
+import { scaleWidth } from "./search";
 function App() {
   const map = useRef<gl.Map | null>(null);
   const [panel, open] = useState("");
@@ -47,10 +35,6 @@ function App() {
     Contours: false,
     "Subdivision names": false,
   });
-  const [query, type] = useState("");
-  const [results, show] = useState(bookmarks);
-  const [message, say] = useState("Explore");
-  const search = useRef<AbortController | null>(null);
   function world() {
     map.current?.fitBounds(
       [
@@ -83,7 +67,10 @@ function App() {
       sides.current = sideLabels(m);
       refresh.current = connectBoundaries(m, notify);
       m.addControl(new gl.AttributionControl({ compact: innerWidth < 760 }));
-      m.addControl(new gl.ScaleControl(), "bottom-left");
+      m.addControl(
+        new gl.ScaleControl({ maxWidth: scaleWidth }),
+        "bottom-left",
+      );
       if (import.meta.env.DEV) Object.assign(window, { atlas: m });
       m.on("zoom", () => scale(m.getZoom()));
       m.on("idle", () => {
@@ -166,47 +153,6 @@ function App() {
       report("WebGL unavailable. Retry");
     }
   }, []);
-  async function find(e: React.FormEvent) {
-    e.preventDefault();
-    open("search");
-    search.current?.abort();
-    const controller = (search.current = new AbortController());
-    if (!query.trim()) {
-      show(bookmarks);
-      say("Explore");
-      return;
-    }
-    say("Searching…");
-    show([]);
-    try {
-      const res = await fetch(
-        "https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name=" +
-          encodeURIComponent(query.trim()),
-        { signal: controller.signal },
-      );
-      if (!res.ok) throw Error();
-      const { results = [] } = await res.json();
-      show(
-        results.map(
-          (r: {
-            name: string;
-            country: string;
-            longitude: number;
-            latitude: number;
-            feature_code: string;
-          }) => [
-            [r.name, r.country].filter(Boolean).join(", "),
-            r.longitude,
-            r.latitude,
-            r.feature_code.startsWith("PCL") ? 5 : 10,
-          ],
-        ),
-      );
-      say(results.length ? "Search results" : "No places found");
-    } catch {
-      if (!controller.signal.aborted) say("Search unavailable. Try again.");
-    }
-  }
   return (
     <>
       <header>
@@ -215,49 +161,7 @@ function App() {
           Landform
         </strong>
         <small>Physical atlas</small>
-        <form onSubmit={find}>
-          <button aria-label="Search">
-            <Search size={19} />
-          </button>
-          <input
-            type="search"
-            placeholder="Search places"
-            value={query}
-            onFocus={() => open("search")}
-            onChange={(e) => {
-              type(e.target.value);
-              open("search");
-              search.current?.abort();
-              show(e.target.value ? [] : bookmarks);
-              say(e.target.value ? "Press enter to search" : "Explore");
-            }}
-          />
-          {panel === "search" && (
-            <section>
-              <b>{message}</b>
-              {results.map(([name, x, y, z], i) => (
-                <button
-                  type="button"
-                  key={i}
-                  onClick={() => {
-                    open("");
-                    map.current?.flyTo({
-                      center: [x, y],
-                      zoom: z,
-                      duration: 1100,
-                    });
-                  }}
-                >
-                  <MapPin size={16} />
-                  {name}
-                </button>
-              ))}
-              <a href="https://open-meteo.com/" target="_blank">
-                Search by Open-Meteo · GeoNames
-              </a>
-            </section>
-          )}
-        </form>
+        <SearchBox map={map} visible={panel === "search"} open={open} />
         <button
           className="layers"
           aria-label="Layers"

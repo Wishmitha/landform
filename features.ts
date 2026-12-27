@@ -23,7 +23,9 @@ type Row = [
   Population?,
 ];
 const cache = new Map<number, Promise<Row[]>>();
-async function load(id: number | "population") {
+export async function featureFile<T>(
+  id: number | "population" | "search" | "outlines",
+) {
   const res = await fetch("/features/" + id + ".gz");
   if (!res.ok) throw Error("Feature shard " + id);
   const bytes = new Uint8Array(await res.arrayBuffer());
@@ -35,12 +37,12 @@ async function load(id: number | "population") {
             .pipeThrough(new DecompressionStream("gzip")),
         )
       : new Response(bytes)
-  ).json() as Promise<Row[]>;
+  ).json() as Promise<T>;
 }
 export function shard(id: number) {
   const rows =
     cache.get(id) ??
-    load(id).catch((e) => {
+    featureFile<Row[]>(id).catch((e) => {
       cache.delete(id);
       throw e;
     });
@@ -434,7 +436,7 @@ export function connectFeatures(m: Atlas, fail: () => void) {
     );
     const rows: Row[] = [];
     if (z >= 2)
-      population ??= load("population").catch(() => {
+      population ??= featureFile<Row[]>("population").catch(() => {
         fail();
         return [];
       });

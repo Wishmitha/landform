@@ -2,7 +2,7 @@
 
 Use Node 24 and npm. Run `npm ci`, then `npm run dev` and visit the printed local URL. Run `npm run build` to type-check and produce the static site in dist. Internet access and WebGL 2 are required. With Vite on port 5173 and Google Chrome installed, run `npm test` for the live Playwright smoke test. Screenshots go to /tmp.
 
-Click the search field for regional shortcuts or submit a place name. Tap the map for coordinates and approximate surface height. Layers controls overlays. The globe restores the world view.
+Click the search field for regional shortcuts or type a feature name. Tap the map for coordinates and approximate surface height. Layers controls overlays. The globe restores the world view.
 
 ## Rendering and data
 
@@ -13,6 +13,16 @@ React manages controls and status in main.tsx. MapLibre owns the camera and canv
 - [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) uses GeoNames. Submitted queries go to the service. The [free endpoint](https://open-meteo.com/en/terms) is for non-commercial use. Replace it or arrange commercial access before commercial deployment.
 
 Future work could add coverage-aware higher resolution DEMs, licensed bathymetry, improved regional label ranking, and device profiling on Android. Public services can be slow or unavailable. Some offshore DEM requests return 404 where the water layer covers the view.
+
+## Atlas search
+
+Type at least two characters. Use ↑ and ↓ to browse, Enter to choose, or Escape to close. Submitting without a highlighted option also checks Open-Meteo and only selects a unique exact name or alias when both providers succeed. Click the burgundy name tag to clear a selection. The ring lets clicks through to the original map symbols.
+
+- Suggestions use [Photon](https://github.com/komoot/photon/blob/master/docs/api-v1.md) with geographic tags. Typed terms go to the configured server after a 450 ms pause. Requests start at least 900 ms apart within a tab, and a 64-entry memory cache avoids repeat requests. Proximity ranking uses the map centre locally. Neither the centre nor device coordinates are sent to the search services.
+- The [public demo](https://github.com/komoot/photon#photon) is for occasional light usage. Set `VITE_PHOTON_URL` to a compatible search endpoint including its API path before building for production. The default is `https://photon.komoot.io/api/`. Allow browser CORS requests. Public service availability and ranking vary.
+- On first search, a prefix index combines the two world-scale feature shards with aliases and country hints, 258 country or territory records, 745 named lakes and reservoirs, and the existing river catalogue. Search also indexes loaded atlas points and water labels. Smaller places beyond the current view depend on provider coverage. This is not a complete offline gazetteer. Location context falls back to coordinates where no reliable region is available.
+- Point zoom uses latitude and the map scale control width. A unique, closely matching name and feature type can refine the ring to the loaded atlas symbol. Ambiguous or unmatched points retain their provider coordinates. Country framing uses the largest polygon. Generalized river lines and lake outlines stop at zooms 9 and 12 respectively. Other water features use matching vector IDs where available. A representative marker remains when no geometry is available.
+- To rebuild the search supplement, use the feature preparation environment with Shapely 2 and the existing `filtered.tsv` and `places.geojson`. Save [Natural Earth 1:10m lakes](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_lakes.geojson) as `.boundary-cache/features/lakes.geojson`. Run `python scripts/search.py` after the feature and country data are in place. Deploy `public/features/search.gz` and `outlines.gz` together. Outlines load only on lake selection. Run `node scripts/test-search.mjs` with the Vite server running for repeatable browser checks.
 
 ## Administrative geography
 
