@@ -457,3 +457,12 @@ footer span {
     animation: none;
   }
 }
+.point-panel .point-directions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  min-height: 36px;
+  border-top: 1px solid #d8d9cb;
+  font-weight: 600;
+}

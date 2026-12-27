@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import gl from "maplibre-gl";
 import { inspect } from "./atlas";
 import { hierarchy } from "./coverage";
@@ -29,6 +30,13 @@ export function PointPanel({
   const city =
     f && ["cities", "towns", "capitals", "villages"].includes(f.layer);
   const summit = f && ["peak", "volcano"].includes(f.kind);
+  const directions =
+    f?.name.trim() &&
+    (city || summit || f.kind === "fall" || f.kind === "pass") &&
+    Number.isFinite(f.y) && Math.abs(f.y) <= 90 &&
+    Number.isFinite(f.x) && Math.abs(f.x) <= 180
+      ? new URLSearchParams({ api: "1", destination: `${f.y},${f.x}` })
+      : null;
   const supported =
     city || summit || (f && ["river", "lake", "fall"].includes(f.kind));
   const target =
@@ -237,6 +245,17 @@ export function PointPanel({
         <div>Checking summits…</div>
       )}
       <div className="point-credit">OpenFreeMap places · GeoNames summits</div>
+      {directions && (
+        <a
+          className="point-directions"
+          href={`https://www.google.com/maps/dir/?${directions}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open Google Maps. Routes may stop short of remote destinations."
+        >
+          Get directions <ExternalLink size={13} aria-hidden="true" />
+        </a>
+      )}
     </div>
   );
 }
