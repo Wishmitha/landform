@@ -93,10 +93,24 @@ export const groups = {
   Settlements: ["cities", "towns", "villages", "capitals"],
   Contours: ["lines", "altitudes"],
 };
+export const lakeZoom = 7;
+const waterLabels = label(
+  "seas",
+  "water_name",
+  1,
+  14,
+  ["in", "class", "ocean", "sea", "lake"],
+  "#23648b",
+);
 export const style: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
+    lakeLabels: {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+      maxzoom: 16,
+    },
     gazetteer: {
       type: "geojson",
       data: { type: "FeatureCollection", features: [] },
@@ -248,14 +262,15 @@ export const style: StyleSpecification = {
         "text-letter-spacing": 0.08,
       },
     },
-    label(
-      "seas",
-      "water_name",
-      1,
-      14,
-      ["in", "class", "ocean", "sea", "lake"],
-      "#23648b",
-    ),
+    waterLabels,
+    {
+      id: "lakeLabels",
+      type: "symbol",
+      source: "lakeLabels",
+      minzoom: lakeZoom,
+      layout: { ...waterLabels.layout, "text-max-width": 100 },
+      paint: waterLabels.paint,
+    },
     ...featureLayers,
     {
       ...label("countries", "place", 0, 13, ["==", "class", "country"]),

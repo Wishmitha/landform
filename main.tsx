@@ -1,3 +1,4 @@
+import { connectLakes } from "./lakes";
 import { PointPanel } from "./PointPanel";
 import { Fragment } from "react";
 import { connectFeatures, featureAt } from "./features";
@@ -76,6 +77,7 @@ function App() {
         renderWorldCopies: true,
         attributionControl: false,
       }));
+      connectLakes(m);
       connectFeatures(m, () => report("Some feature data unavailable. Retry"));
       sides.current = sideLabels(m);
       refresh.current = connectBoundaries(m, notify);

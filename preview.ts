@@ -1,5 +1,5 @@
-import { featureNames, type Selection } from "./features";
-import { km, atlasTile } from "./nearby";
+import type { Selection } from "./features";
+import { km } from "./nearby";
 
 type Photo = { src: string; file: string; credit: string };
 export type Preview = {
@@ -58,40 +58,6 @@ async function request(
   const data = await response.json();
   if (data.error) throw Error("Wikimedia " + data.error.code);
   return data;
-}
-// Large lakes can span tiles that do not contain their label. Only join identical IDs.
-const lakeNames = new Map<number, ReturnType<typeof featureNames>>();
-export async function lakeName(
-  f: Selection,
-  zoom: number,
-  signal: AbortSignal,
-) {
-  const id = f.lakeId!;
-  if (lakeNames.has(id)) return lakeNames.get(id);
-  for (const z of [9, 6, 4]) {
-    if (z >= zoom) continue;
-    signal.throwIfAborted();
-    const n = 2 ** z;
-    const tile = await atlasTile(
-      z,
-      Math.floor(((f.x + 180) * n) / 360),
-      Math.floor(
-        (n * (1 - Math.asinh(Math.tan((f.y * Math.PI) / 180)) / Math.PI)) / 2,
-      ),
-      signal,
-    );
-    const layer = tile.layers.water_name;
-    for (let i = 0; i < (layer?.length ?? 0); i++) {
-      const label = layer.feature(i);
-      if (label.id !== id || label.properties.class !== "lake") continue;
-      const info = featureNames(label.properties);
-      if (!info.name) continue;
-      if (lakeNames.size >= 40)
-        lakeNames.delete(lakeNames.keys().next().value!);
-      lakeNames.set(id, info);
-      return info;
-    }
-  }
 }
 const extended = (f: Selection) => f.kind === "lake" || f.kind === "river";
 function trace(...args: unknown[]) {

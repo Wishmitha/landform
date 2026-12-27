@@ -501,10 +501,11 @@ export function featureAt(m: Atlas, p: Point) {
   })[0]?.properties as Selection | undefined;
   if (marker) return marker;
   const hits = m.queryRenderedFeatures(p, {
-    layers: ["seas", "riverNames", "rivers", "water"],
+    layers: ["seas", "lakeLabels", "riverNames", "rivers", "water"],
   });
   let hit = hits.find(
     (h) =>
+      h.layer.id === "lakeLabels" ||
       (h.layer.id === "seas" && h.properties.class === "lake") ||
       (["riverNames", "rivers"].includes(h.layer.id) && h.properties.name),
   );
@@ -530,7 +531,7 @@ export function featureAt(m: Atlas, p: Point) {
   const lakeId =
     kind === "lake" && typeof hit.id === "number" ? hit.id : undefined;
   const label =
-    lakeId && !hit.properties.name
+    lakeId && (!hit.properties.name || hit.layer.id === "lakeLabels")
       ? m.querySourceFeatures("atlas", {
           sourceLayer: "water_name",
           filter: ["==", ["id"], lakeId],

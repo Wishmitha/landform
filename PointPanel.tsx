@@ -5,7 +5,8 @@ import { inspect } from "./atlas";
 import { hierarchy } from "./coverage";
 import type { Selection } from "./features";
 import { km, mountains, settlements, radiusKm, type Hit } from "./nearby";
-import { lakeName, preview, type Preview } from "./preview";
+import { lakeName } from "./lakes";
+import { preview, type Preview } from "./preview";
 
 const coords = (p: gl.LngLat) =>
   p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°";
