@@ -1,5 +1,5 @@
 import gl from "maplibre-gl";
-import { featureNames, shard, featureFile } from "./features";
+import { featureNames, shard, featureFile, matchRadius } from "./features";
 import rivers from "./river-data.json";
 
 export const scaleWidth = 100;
@@ -17,6 +17,9 @@ export type Hit = {
   waterId?: number;
   iso?: string;
   native?: boolean;
+  countryCode?: string;
+  qid?: string;
+  linked?: string[];
 };
 const labels: Record<string, string> = {
   metro: "City",
@@ -61,6 +64,9 @@ const areas: Record<string, number> = {
   glacier: 10,
   forest: 9,
 };
+export function pointResult(hit: Hit) {
+  return !hit.bounds && !areas[hit.kind] && hit.zoom == null;
+}
 export function zoomFor(hit: Hit, map: gl.Map) {
   if (hit.zoom != null) return hit.zoom;
   if (areas[hit.kind]) return areas[hit.kind];
@@ -108,26 +114,83 @@ function sameName(a: Hit, b: Hit) {
   );
 }
 
-// Detailed tiles can replace a gazetteer point with the atlas symbol's anchor.
-// Never choose a feature just because it is the nearest point.
-export function nativeAnchor(hit: Hit, features: GeoJSON.Feature[]) {
-  const city = ["place", "metro", "capital", "city"].includes(hit.kind);
-  const candidates = features.flatMap(({ properties: p }) => {
-    if (!p?.name || !p.kind || group(p.kind) !== group(hit.kind)) return [];
-    const row: Hit = {
-      name: p.name,
-      kind: p.kind,
-      xy: [p.x, p.y],
-      aliases: p.aliasText?.split(";"),
-    };
-    if (!sameName(hit, row)) return [];
-    const limit = city && p.kind === "city" ? 1200 : 100;
-    return gl.LngLat.convert(hit.xy).distanceTo(gl.LngLat.convert(row.xy)) <=
-      limit
-      ? [row.xy]
-      : [];
-  });
-  if (candidates.length === 1) return candidates[0];
+function nativeHit(p: GeoJSON.GeoJsonProperties): Hit | undefined {
+  if (!p?.name || !p.kind || !Number.isFinite(p.x) || !Number.isFinite(p.y))
+    return;
+  return {
+    native: true,
+    kind: p.kind,
+    name: p.name,
+    id: p.id,
+    xy: [p.x, p.y],
+    qid: p.qid,
+    countryCode: p.countryCode,
+    aliases: p.aliasText?.split(";"),
+    linked: p.searchIds?.split(";"),
+  };
+}
+function identities(hit: Hit) {
+  return new Set(
+    [hit.id, ...(hit.linked ?? [])].filter((s): s is string => !!s),
+  );
+}
+function compatible(a: string, b: string) {
+  return (
+    group(a) === group(b) ||
+    (["volcano", "peak"].includes(a) && ["volcano", "peak"].includes(b))
+  );
+}
+
+// Group repeated tile fragments by identity. Different candidates with equal
+// evidence are ambiguous, regardless of which happens to be nearer.
+export function resolvePoint(
+  hit: Hit,
+  features: GeoJSON.Feature[],
+  previous?: Hit,
+) {
+  const ids = identities(hit);
+  const pinned = previous && identities(previous);
+  const candidates = new Map<string, Hit>();
+  let best = 0;
+  const origin = gl.LngLat.convert(hit.xy);
+  for (const { properties: p } of features) {
+    if (!p?.kind || !compatible(hit.kind, p.kind)) continue;
+    const row = nativeHit(p);
+    if (!row) continue;
+    if (
+      hit.countryCode &&
+      row.countryCode &&
+      hit.countryCode !== row.countryCode
+    )
+      continue;
+    if (hit.qid && row.qid && hit.qid !== row.qid) continue;
+    const rowIds = [...identities(row)];
+    const retained =
+      previous &&
+      (rowIds.some((id) => pinned?.has(id)) ||
+        (previous.qid && previous.qid === row.qid));
+    const linked = rowIds.some((id) => ids.has(id));
+    const qid = hit.qid && hit.qid === row.qid;
+    if (previous && !retained && !linked && !qid) continue;
+    const metres = origin.distanceTo(gl.LngLat.convert(row.xy));
+    // Even stable IDs must be local (the largest atlas linkage is 8 km).
+    if (metres > 8000) continue;
+    let score;
+    if (retained) score = 6;
+    else if (hit.id && hit.id === row.id) score = 5;
+    else if (qid) score = 4;
+    else if (linked) score = 3;
+    else {
+      const radius = Math.min(matchRadius(hit.kind), matchRadius(row.kind));
+      if (metres > radius || !sameName(hit, row)) continue;
+      score = key(hit.name) === key(row.name) ? 2 : 1;
+    }
+    if (score < best) continue;
+    if (score > best) candidates.clear();
+    best = score;
+    candidates.set(row.qid || row.id || row.xy.join(","), row);
+  }
+  if (candidates.size === 1) return candidates.values().next().value;
 }
 function index(rows: Hit[]) {
   const buckets = new Map<string, Set<Hit>>();
@@ -175,6 +238,7 @@ export async function localIndex(map: gl.Map) {
           name,
           id,
           aliases,
+          countryCode: /^[A-Z]{2}$/.test(code) ? code : undefined,
           region: /^[A-Z]{2}$/.test(code) ? regions.of(code) : undefined,
         });
       }
@@ -202,16 +266,8 @@ export async function localIndex(map: gl.Map) {
   const data = await map.getSource<gl.GeoJSONSource>("gazetteer")?.getData();
   if (data?.type === "FeatureCollection")
     for (const f of data.features) {
-      const p = f.properties;
-      if (p?.name && Number.isFinite(p.x))
-        nearby.push({
-          native: true,
-          kind: p.kind,
-          name: p.name,
-          id: p.id,
-          xy: [p.x, p.y],
-          aliases: p.aliasText?.split(";"),
-        });
+      const row = nativeHit(f.properties);
+      if (row) nearby.push(row);
     }
   const bounds = map.getBounds();
   for (const layer of ["water_name", "waterway", "place"]) {
@@ -272,6 +328,8 @@ type Photon = {
     type: string;
     extent?: number[];
     country?: string;
+    countrycode?: string;
+    extra?: { wikidata?: string };
     state?: string;
     county?: string;
   };
@@ -319,6 +377,16 @@ function photon({ geometry, properties: p }: Photon): Hit[] {
     name: p.name,
     xy: geometry.coordinates,
     id: p.osm_type + p.osm_id,
+    countryCode: p.countrycode?.toUpperCase(),
+    qid: p.extra?.wikidata,
+    linked:
+      p.osm_type === "N"
+        ? [
+            "n" + p.osm_id,
+            "place:" + (p.osm_id * 10 + 1),
+            "mountain_peak:" + (p.osm_id * 10 + 1),
+          ]
+        : undefined,
     region: [
       ...new Set(
         [p.county, p.state, p.country].filter((v) => v && v !== p.name),
@@ -344,6 +412,7 @@ type Place = {
   country: string;
   admin1: string;
   feature_code: string;
+  country_code?: string;
   id: number;
 };
 function geonames(p: Place): Hit[] {
@@ -376,6 +445,7 @@ function geonames(p: Place): Hit[] {
           xy,
           name: p.name,
           id: "g" + p.id,
+          countryCode: p.country_code,
           region: [p.admin1, p.country].filter(Boolean).join(", "),
         },
       ]
@@ -473,7 +543,17 @@ export function rank(q: string, rows: Hit[], center: gl.LngLat) {
       );
     });
     if (!match && out.length < 8) out.push({ ...h });
-    else if (match && !match.lines && !match.iso) match.region ||= h.region;
+    else if (match && !match.lines && !match.iso) {
+      match.region ||= h.region;
+      // Keep aliases across records only when an identifier agrees.
+      if (match.id && match.id === h.id) {
+        match.aliases = [
+          ...new Set([...(match.aliases ?? []), ...(h.aliases ?? []), h.name]),
+        ];
+        match.countryCode ??= h.countryCode;
+        match.qid ??= h.qid;
+      }
+    }
   }
   return out;
 }

@@ -589,3 +589,6 @@ footer span {
   box-shadow: 0 1px 5px #26383155;
   overflow-wrap: anywhere;
 }
+.search-target.search-fallback {
+  border-style: dashed;
+}

@@ -51,6 +51,45 @@ export function shard(id: number) {
   if (cache.size > 32) cache.delete(cache.keys().next().value!);
   return rows;
 }
+// Shared with point search. Keep these in sync with the atlas deduplication rules.
+export function matchRadius(kind: string) {
+  switch (kind) {
+    case "city":
+    case "capital":
+    case "place":
+    case "metro":
+      return 3000;
+    case "town":
+      return 1200;
+    case "village":
+    case "hamlet":
+      return 450;
+    case "fall":
+    case "waterfall":
+      return 300;
+    case "volcano":
+    case "peak":
+    case "pass":
+    case "saddle":
+      return 500;
+    default:
+      return 0;
+  }
+}
+
+type PointBatch = GeoJSON.Feature<GeoJSON.Point>[];
+// Publish exactly the rows handed to MapLibre, after deduplication and enrichment.
+const observers = new WeakMap<Atlas, (features: PointBatch) => void>();
+export function watchGazetteer(
+  map: Atlas,
+  listener: (features: PointBatch) => void,
+) {
+  observers.set(map, listener);
+  return () => {
+    if (observers.get(map) === listener) observers.delete(map);
+  };
+}
+
 const normalize = (name: string) =>
   name
     .toLowerCase()
@@ -83,6 +122,8 @@ function collect(
       }
     } else natural.push([...row]);
   }
+  const searchLinks = new Map<string, string[]>();
+  const countries = new Map<string, string>();
   const links = new Map<string, Partial<Selection>>();
   function add(
     row: Row,
@@ -127,6 +168,8 @@ function collect(
         source,
         measure,
         capital,
+        searchIds: searchLinks.get(id)?.join(";"),
+        countryCode: countries.get(id),
         ...links.get(id),
         ...extra,
         caption:
@@ -152,6 +195,7 @@ function collect(
       const id = sourceLayer + ":" + (f.id ?? [x, y, name].join("/"));
       if (seen.has(id)) continue;
       seen.add(id);
+      if (p.iso_a2) countries.set(id, p.iso_a2);
       const { qid, wiki, aliases } = featureNames(p);
       const alternatives = aliases.filter((a) => a !== name);
       if (qid || wiki || alternatives.length)
@@ -186,11 +230,7 @@ function collect(
             r[0] === "capital" &&
             Number(p.capital) === 2
               ? 8000
-              : type === "city"
-                ? 3000
-                : type === "town"
-                  ? 1200
-                  : 450),
+              : matchRadius(type)),
       );
       function unique(prefix: string) {
         const matches = candidates.filter((r) => r[4].startsWith(prefix));
@@ -199,6 +239,8 @@ function collect(
       const osm = unique("n"),
         gn = unique("g"),
         ne = unique("e");
+      const linked = [osm, gn, ne].flatMap((r) => (r ? [r[4]] : []));
+      if (linked.length) searchLinks.set(id, linked);
       const capital =
         Number(p.capital) === 2 || gn?.[0] === "capital" || ne?.[6] === 1;
       // Reject competing claims even when one of the labels will be hidden by collisions.
@@ -301,6 +343,11 @@ function collect(
         : r[4].startsWith("g")
           ? 4
           : 3;
+  function linkDuplicate(owner: Row, duplicate: Row) {
+    const ids = searchLinks.get(owner[4]) ?? [];
+    ids.push(duplicate[4]);
+    searchLinks.set(owner[4], ids);
+  }
   natural.sort((a, b) => priority(a) - priority(b));
   for (const r of natural) {
     const [kind, , , name, id, val, meta] = r;
@@ -310,13 +357,17 @@ function collect(
     const list = groups.get(k) ?? [];
     if (kind === "fall" && typeof meta === "string" && /^Q\d+$/.test(meta)) {
       const same = fallsByItem.get(meta);
-      if (same && distance(same, r) < 500) continue;
+      if (same && distance(same, r) < 500) {
+        linkDuplicate(same, r);
+        continue;
+      }
       fallsByItem.set(meta, r);
     }
     const previous = list.find(
-      (a) => distance(a, r) < (region ? 500000 : kind === "fall" ? 300 : 500),
+      (a) => distance(a, r) < (region ? 500000 : matchRadius(kind)),
     );
     if (previous) {
+      linkDuplicate(previous, r);
       if (
         kind === "volcano" &&
         previous[0] === "peak" &&
@@ -468,6 +519,8 @@ export function connectFeatures(m: Atlas, fail: () => void) {
       type: "FeatureCollection",
       features,
     });
+    if (!m.isMoving() && m.isSourceLoaded("atlas"))
+      observers.get(m)?.(features);
   }
   function schedule() {
     clearTimeout(timer);

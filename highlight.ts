@@ -1,7 +1,7 @@
 import gl from "maplibre-gl";
 import { loadShard } from "./coverage";
-import { featureFile } from "./features";
-import { nativeAnchor, zoomFor, type Hit } from "./search";
+import { featureFile, matchRadius, watchGazetteer } from "./features";
+import { pointResult, resolvePoint, zoomFor, type Hit } from "./search";
 
 let outlines: Promise<Record<string, GeoJSON.Geometry>> | undefined;
 
@@ -48,24 +48,70 @@ export function highlight(map: gl.Map, hit: Hit, dismiss: () => void) {
       "riverNames",
     );
   }
-  async function align() {
-    if (map.isMoving()) return;
-    const data = await map.getSource<gl.GeoJSONSource>("gazetteer")?.getData();
-    if (cleared || data?.type !== "FeatureCollection") return;
-    const anchor = nativeAnchor(hit, data.features);
-    if (anchor && map.getBounds().contains(anchor)) {
-      marker.setLngLat(anchor);
-      stopAligning();
+  let unwatch: (() => void) | undefined;
+  let follow = true;
+  function moved(event: { searchNavigation?: unknown }) {
+    if (event.searchNavigation !== marker) follow = false;
+  }
+  const navigation = { searchNavigation: marker };
+  function pointZoom(zoom: number) {
+    const radius = matchRadius(hit.kind);
+    if (!pointResult(hit)) return zoom;
+    let current: Hit | undefined;
+    function show(target?: Hit) {
+      el.classList.toggle("search-fallback", !target);
+      el.dataset.feature = target?.id ?? "";
+      const name = target?.name ?? hit.name;
+      tag.textContent = name + " ×";
+      tag.title = target
+        ? "Clear selection"
+        : "Search coordinates · Clear selection";
+      tag.setAttribute("aria-label", "Clear selection: " + name);
+      marker.setLngLat(target?.xy ?? hit.xy);
     }
-  }
-  function updated(e: gl.MapSourceDataEvent) {
-    if (e.sourceId === "gazetteer" && e.isSourceLoaded) void align();
-  }
-  let timeout: number | undefined;
-  function stopAligning() {
-    clearTimeout(timeout);
-    map.off("sourcedata", updated);
-    map.off("moveend", align);
+    show(hit.native ? hit : undefined);
+    if (!radius) return zoom;
+    map.on("movestart", moved);
+    unwatch = watchGazetteer(map, (features) => {
+      if (
+        cleared ||
+        (!follow && !map.getBounds().contains(current?.xy ?? hit.xy))
+      )
+        return;
+      const target = resolvePoint(hit, features, current);
+      if (target) current = target;
+      if (!target && current) return;
+      show(target);
+      if (!follow) return;
+      const center = target?.xy ?? hit.xy;
+      const finalZoom = Math.max(zoom, zoomFor(target ?? hit, map));
+      if (
+        map.getCenter().distanceTo(gl.LngLat.convert(center)) < 0.2 &&
+        Math.abs(map.getZoom() - finalZoom) < 0.001
+      )
+        return;
+      map.easeTo(
+        {
+          center,
+          zoom: finalZoom,
+          duration: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? 0
+            : 300,
+        },
+        navigation,
+      );
+    });
+    // Include the renderer's matching neighbourhood even on a narrow screen.
+    // The normal tile/shard loader then supplies the final detail view.
+    if (hit.native) return zoom;
+    const box = map.getContainer();
+    const unit = gl.MercatorCoordinate.fromLngLat(
+      hit.xy,
+    ).meterInMercatorCoordinateUnits();
+    const fit = Math.log2(
+      Math.min(box.clientWidth, box.clientHeight) / (2.1 * radius * 512 * unit),
+    );
+    return Math.min(zoom, Math.max(10, fit));
   }
   function fly() {
     if (cleared) return;
@@ -74,11 +120,6 @@ export function highlight(map: gl.Map, hit: Hit, dismiss: () => void) {
         ? 0
         : 1100,
     };
-    if (!hit.bounds && !hit.native && zoomFor(hit, map) >= 12) {
-      map.on("sourcedata", updated);
-      map.once("moveend", align);
-      timeout = window.setTimeout(stopAligning, 15000);
-    }
     if (hit.bounds) {
       const box = map.getContainer();
       map.fitBounds(hit.bounds, {
@@ -87,7 +128,11 @@ export function highlight(map: gl.Map, hit: Hit, dismiss: () => void) {
         bearing: map.getBearing(),
         maxZoom: 14,
       });
-    } else map.flyTo({ ...options, center: hit.xy, zoom: zoomFor(hit, map) });
+    } else
+      map.flyTo(
+        { ...options, center: hit.xy, zoom: pointZoom(zoomFor(hit, map)) },
+        navigation,
+      );
     if (hit.lines) draw({ type: "MultiLineString", coordinates: hit.lines });
     else if (hit.iso) {
       void loadShard("countries/" + hit.iso)
@@ -133,7 +178,8 @@ export function highlight(map: gl.Map, hit: Hit, dismiss: () => void) {
   else map.once("load", fly);
   return () => {
     cleared = true;
-    stopAligning();
+    unwatch?.();
+    map.off("movestart", moved);
     marker.remove();
     map.off("load", fly);
     if (map.getLayer(id)) map.removeLayer(id);
