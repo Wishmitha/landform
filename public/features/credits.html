@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Landform · Feature data</title>
+<style>body{margin:5vh auto;padding:1rem;max-width:44em;font:1rem/1.6 system-ui;color:#193d37;background:#fffdf5}a{color:#16577b}</style>
+<h1>Landform feature data</h1>
+<p>Adapted December 2026. All measurements are source reports. Names, population dates, coverage and accuracy vary.</p>
+<ul>
+<li>United Nations, Department of Economic and Social Affairs, Population Division (2025). <a href="https://population.un.org/wup/downloads?tab=CSV+Format">World Urbanization Prospects 2025</a>, Online Edition. <a href="https://creativecommons.org/licenses/by/3.0/igo/">CC BY 3.0 IGO</a>. Landform selected mid-year estimates, converted thousands to people and matched urban centres to GeoNames. The UN does not endorse these adaptations.</li>
+<li>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> via <a href="https://openfreemap.org/">OpenFreeMap</a> and <a href="https://download.geofabrik.de/">Geofabrik</a>. Regional place and waterfall extracts and the combined point database are available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License 1.0</a>.</li>
+<li><a href="https://www.geonames.org/export/">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Filtered worldwide settlement, mountain, volcano, waterfall and pass records.</li>
+<li>Made with <a href="https://www.naturalearthdata.com/">Natural Earth</a> 5.1.2, public domain. Populated places and representative points from physical regions.</li>
+<li><a href="https://www.wikidata.org/wiki/Wikidata:Licensing">Wikidata</a>, CC0. Selected dated settlement populations and waterfall heights matched by GeoNames identifier and location.</li>
+<li>Selected whole-river lengths from <a href="https://www.wikidata.org/wiki/Property:P2043">Wikidata P2043</a> (CC0), matched using generalized <a href="https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-rivers-lake-centerlines/">Natural Earth river lines</a> (public domain).</li>
+<li>Search suggestions from <a href="https://github.com/komoot/photon">Photon</a> (© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>) and <a href="https://open-meteo.com/">Open-Meteo</a> (GeoNames). The <a href="search.gz">search index</a> includes GeoNames and Natural Earth names, country context from the <a href="/admin/credits.html">atlas boundaries</a>, and <a href="https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/">Natural Earth lakes and reservoirs</a> with simplified <a href="outlines.gz">search outlines</a>.</li>
+</ul>
+<h2>Download adapted data</h2>
+<p>The separate <a href="population.gz">population supplement</a> carries UN and Wikidata source IDs, country, year, scope and measurement type in the last column. Urban-centre estimates can span several municipalities. They appear on one representative point. Other place counts may cover different geographies and years.</p>
+<p>The <a href="index.json">index</a> lists the minimum zoom and west, south, east and north bounds of each gzip file. Use its zero-based position as the filename, starting with <a href="0.gz">0.gz</a>. Rows contain type, longitude, latitude, name, prefixed identifier, measurement and optional metadata. IDs start with g for GeoNames, n or w for OSM nodes or ways, and e or r for Natural Earth places or regions. Measurements are population counts for places and metres for heights. Metadata may contain a population date, capital flag, minimum label zoom or Wikidata item.</p>
+</html>

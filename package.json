@@ -1,0 +1,39 @@
+{
+  "name": "landform",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node verify.mjs",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "test:boundaries": "node scripts/check.mjs",
+    "survey": "node scripts/survey.mjs",
+    "test:pairs": "node scripts/pairs.mjs",
+    "test:global": "node scripts/global.mjs",
+    "prepare:world": "node scripts/fetch-world.mjs && python3 scripts/world.py && python3 scripts/catalogue.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@mapbox/vector-tile": "^2.0.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/topojson-client": "^3.1.5",
+    "lucide-react": "^1.96.0",
+    "maplibre-contour": "^0.2.0",
+    "maplibre-gl": "^5.24.2",
+    "pbf": "^4.0.2",
+    "playwright": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "topojson-client": "^3.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "devDependencies": {
+    "topojson-server": "^3.0.1"
+  }
+}
