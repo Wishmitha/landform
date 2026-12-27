@@ -1,0 +1,212 @@
+import { useEffect, useState } from "react";
+import gl from "maplibre-gl";
+import { inspect } from "./atlas";
+import { hierarchy } from "./coverage";
+import type { Selection } from "./features";
+import { km, mountains, settlements, radiusKm, type Hit } from "./nearby";
+import { preview, type Preview } from "./preview";
+
+const coords = (p: gl.LngLat) =>
+  p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°";
+const elevation = (p: gl.LngLat) =>
+  inspect(p)
+    .then((v) => v.toLocaleString() + " m elevation")
+    .catch(() => "Elevation unavailable");
+type Area = Awaited<ReturnType<typeof hierarchy>>;
+export function PointPanel({
+  map,
+  point,
+  feature: f,
+  water,
+}: {
+  map: gl.Map;
+  point: gl.LngLat;
+  feature?: Selection;
+  water: boolean;
+}) {
+  const { lng: x, lat: y } = point;
+  const city =
+    f && ["cities", "towns", "capitals", "villages"].includes(f.layer);
+  const summit = f && ["peak", "volcano"].includes(f.kind);
+  const target =
+    f && km(x, y, f.x, f.y) > 0.005 ? new gl.LngLat(f.x, f.y) : undefined;
+  const [reading, setReading] = useState(
+    water ? "Water" : "Reading elevation…",
+  );
+  const [height, setHeight] = useState("");
+  const [area, setArea] = useState<Area | null>(null);
+  const [peaks, setPeaks] =
+    useState<Partial<Awaited<ReturnType<typeof mountains>>>>();
+  const [places, setPlaces] =
+    useState<Partial<Awaited<ReturnType<typeof settlements>>>>();
+  const [article, setArticle] = useState<Preview | null>();
+  useEffect(() => {
+    const controller = new AbortController(),
+      { signal } = controller;
+    const lookup = water
+      ? Promise.resolve(undefined)
+      : hierarchy(point, signal).catch(() => undefined);
+    lookup.then(setArea);
+    if (!water) elevation(point).then(setReading);
+    if (city && target) elevation(target).then(setHeight);
+    const timer = setTimeout(() => {
+      mountains(x, y, signal)
+        .then(setPeaks)
+        .catch(() => setPeaks({}));
+      settlements(x, y, signal)
+        .then(setPlaces)
+        .catch(() => setPlaces({}));
+      if (f && (city || summit)) {
+        const context =
+          f.qid || f.wiki
+            ? Promise.resolve(undefined)
+            : target
+              ? hierarchy(target, signal)
+              : lookup;
+        context
+          .then((a) => preview(f, a?.country ?? "", a?.code ?? "", signal))
+          .then((v) => setArticle(v ?? null))
+          .catch(() => setArticle(null));
+      }
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, []);
+  function row(label: string, h?: Hit) {
+    return (
+      <div className="point-row">
+        <span>{label}</span>
+        {h ? (
+          <div>
+            <button
+              onClick={() =>
+                map.easeTo({
+                  center: [h.x, h.y],
+                  zoom: Math.max(12, map.getZoom()),
+                })
+              }
+            >
+              {h.name}
+            </button>{" "}
+            ·{" "}
+            {h.elevation != null ? h.elevation.toLocaleString() + " m" : h.kind}{" "}
+            · {h.distance.toFixed(2)} km
+          </div>
+        ) : (
+          "Unavailable"
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="point-panel">
+      {f && (
+        <>
+          <h3>{f.name}</h3>
+          <div>
+            {f.capital ? "National capital · " : ""}
+            {f.kind === "fall" ? "Waterfall" : f.kind}
+            {summit
+              ? " · Summit " + (f.measure || "height unavailable")
+              : city
+                ? height && " · " + height
+                : " " + f.measure}
+          </div>
+          {target && <div>{coords(target)}</div>}
+          {city ? (
+            f.pop ? (
+              <details>
+                <summary>
+                  Population {f.pop.toLocaleString("en")} (
+                  {f.year || "year unknown"} · {f.populationSource})
+                </summary>
+                {f.scope}
+              </details>
+            ) : (
+              "Population unknown"
+            )
+          ) : (
+            <div>{f.source}</div>
+          )}
+          {(city || summit) && article === undefined && (
+            <div>Checking Wikipedia…</div>
+          )}
+          {article && (
+            <div className="point-article">
+              {article.photo && (
+                <a
+                  href={article.photo.file}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={article.photo.credit}
+                  aria-label={"Image credit · " + article.photo.credit}
+                >
+                  <img
+                    src={article.photo.src}
+                    alt=""
+                    onError={(e) => {
+                      e.currentTarget.parentElement!.hidden = true;
+                    }}
+                  />
+                  Image credit
+                </a>
+              )}
+              <a href={article.url} target="_blank" rel="noreferrer">
+                {article.title} ↗
+              </a>
+              <div>{article.intro}</div>
+              Wikipedia contributors ·{" "}
+              <a
+                href="https://creativecommons.org/licenses/by-sa/4.0/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                CC BY-SA
+              </a>
+            </div>
+          )}
+        </>
+      )}
+      <h4>Map point · {reading}</h4>
+      <div>{coords(point)}</div>
+      {!water &&
+        (area
+          ? area.units.map(({ type, name }, i) => (
+              <div className="point-row point-unit" key={i}>
+                <span>{type}</span>
+                {name}
+              </div>
+            ))
+          : area === null
+            ? "Checking regions…"
+            : "Administrative data unavailable")}
+      <h4>Nearby places · within {radiusKm} km</h4>
+      {places ? (
+        <>
+          {row("Settlement", places.closest)}
+          {(!places.town || places.town.id !== places.closest?.id) &&
+            row("City or town", places.town)}
+        </>
+      ) : (
+        <div>Checking settlements…</div>
+      )}
+      {peaks ? (
+        <>
+          {row(
+            peaks.closest && peaks.closest.id === peaks.highest?.id
+              ? "Closest & highest"
+              : "Closest peak",
+            peaks.closest,
+          )}
+          {(!peaks.highest || peaks.highest.id !== peaks.closest?.id) &&
+            row("Highest peak", peaks.highest)}
+        </>
+      ) : (
+        <div>Checking summits…</div>
+      )}
+      <div className="point-credit">OpenFreeMap places · GeoNames summits</div>
+    </div>
+  );
+}

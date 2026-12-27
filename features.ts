@@ -36,7 +36,7 @@ async function load(id: number | "population") {
       : new Response(bytes)
   ).json() as Promise<Row[]>;
 }
-function shard(id: number) {
+export function shard(id: number) {
   const rows =
     cache.get(id) ??
     load(id).catch((e) => {
@@ -80,6 +80,7 @@ function collect(
       }
     } else natural.push([...row]);
   }
+  const links = new Map<string, { qid?: string; wiki?: string }>();
   function add(
     row: Row,
     layer: string,
@@ -88,6 +89,7 @@ function collect(
     source: string,
     measure = "",
     capital = false,
+    extra: Record<string, unknown> = {},
   ) {
     const [kind, x, y, name, id] = row;
     const detail = [
@@ -116,6 +118,14 @@ function collect(
         icon,
         order,
         detail,
+        kind,
+        x,
+        y,
+        source,
+        measure,
+        capital,
+        ...links.get(id),
+        ...extra,
         caption:
           name +
           (measure &&
@@ -139,6 +149,13 @@ function collect(
       const id = sourceLayer + ":" + (f.id ?? [x, y, name].join("/"));
       if (seen.has(id)) continue;
       seen.add(id);
+      if (p.wikidata || p.wikipedia || p["wikipedia:en"])
+        links.set(id, {
+          qid: p.wikidata,
+          wiki:
+            p.wikipedia ||
+            (p["wikipedia:en"] ? "en:" + p["wikipedia:en"] : undefined),
+        });
       if (sourceLayer === "mountain_peak") {
         const kind = type === "saddle" ? "pass" : type;
         if (["peak", "pass", "volcano"].includes(kind))
@@ -249,6 +266,21 @@ function collect(
             ? pop.toLocaleString("en") + " people · " + scope
             : "Population unknown",
           capital,
+          {
+            pop,
+            populationSource:
+              info?.source ??
+              (selected === osm
+                ? "OSM"
+                : selected === gn
+                  ? "GeoNames"
+                  : "Natural Earth"),
+            year:
+              info?.year ??
+              (selected && selected === osm ? osm?.[6] : undefined),
+            scope,
+            ...(info?.source === "Wikidata" ? { qid: info.id } : {}),
+          },
         );
       });
     }
@@ -362,17 +394,25 @@ function collect(
       rank - (val ?? 0) / 10000,
       source + (volcanoClass.has(row) ? " · GeoNames volcano" : ""),
       measurement,
+      false,
+      { height: val },
     );
   }
   return points;
+}
+let manifestRequest: Promise<number[][]> | undefined;
+export function featureIndex() {
+  return (manifestRequest ??= fetch("/features/index.json")
+    .then((r) => r.json() as Promise<number[][]>)
+    .catch((e) => {
+      manifestRequest = undefined;
+      throw e;
+    }));
 }
 export function connectFeatures(m: Atlas, fail: () => void) {
   let timer = 0,
     revision = 0;
   let population: Promise<Row[]> | undefined;
-  const index = fetch("/features/index.json")
-    .then((r) => r.json() as Promise<number[][]>)
-    .catch(() => null);
   async function update(version: number) {
     const b = m.getBounds(),
       z = m.getZoom();
@@ -384,7 +424,7 @@ export function connectFeatures(m: Atlas, fail: () => void) {
     const overlaps = (left: number, right: number) =>
       left + 360 * Math.ceil((w - right) / 360) <= e;
     const near = (x: number, y: number) => y >= s && y <= n && overlaps(x, x);
-    const manifest = await index;
+    const manifest = await featureIndex();
     if (!manifest) return fail();
     const selected = manifest.flatMap(([min, l, b, r, t], i) =>
       min <= z && t >= s && b <= n && overlaps(l, r) ? [i] : [],
@@ -456,5 +496,24 @@ export function connectFeatures(m: Atlas, fail: () => void) {
 export function featureAt(m: Atlas, p: Point) {
   return m.queryRenderedFeatures(p, {
     layers: featureLayers.map((l) => l.id),
-  })[0]?.properties.detail;
+  })[0]?.properties as Selection | undefined;
 }
+
+export type Selection = {
+  id: string;
+  kind: string;
+  name: string;
+  x: number;
+  y: number;
+  layer: string;
+  capital: boolean;
+  pop?: number;
+  year?: number | string;
+  populationSource?: string;
+  scope?: string;
+  source: string;
+  height?: number;
+  measure: string;
+  qid?: string;
+  wiki?: string;
+};

@@ -1,3 +1,4 @@
+import { PointPanel } from "./PointPanel";
 import { Fragment } from "react";
 import { connectFeatures, featureAt } from "./features";
 import {
@@ -9,7 +10,7 @@ import {
 } from "./symbols";
 import { lineKey } from "./boundaries";
 import { sideLabels } from "./sides";
-import { connectBoundaries, hierarchy } from "./boundaries";
+import { connectBoundaries } from "./boundaries";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import gl from "maplibre-gl";
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
-import { style, groups, colors, heights, inspect } from "./atlas";
+import { style, groups, colors, heights } from "./atlas";
 
 type Place = [string, number, number, number];
 const bookmarks: Place[] = [
@@ -91,37 +92,62 @@ function App() {
         report("Some map data failed to load. Retry");
       });
       m.on("movestart", () => open(""));
-      m.on("click", async (e) => {
+      let active: gl.Popup | undefined;
+      m.on("movestart", () => active?.remove());
+      m.on("click", (e) => {
         open("");
-        const detail = featureAt(m, e.point);
-        const p = e.lngLat.wrap();
-        const coords = p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°";
-        m.once("movestart", () => popup.remove());
-        const popup = new gl.Popup({ offset: 6 })
-          .setLngLat(e.lngLat)
-          .setText("Reading elevation…")
-          .addTo(m);
-        const water = m.queryRenderedFeatures(e.point, {
-          layers: ["water"],
-        }).length;
-        const lookup = water
-          ? null
-          : hierarchy(p).catch(() => "Administrative data unavailable");
-        let reading = "Water";
-        if (!water) {
-          try {
-            reading = (await inspect(p)).toLocaleString() + " m elevation";
-          } catch {
-            reading = "Elevation unavailable";
-          }
-        }
-        const summary =
-          (detail ? detail + "\n\nMap point · " : "") + reading + "\n" + coords;
-        popup.setText(summary);
-        const path = await lookup;
-        if (path && popup.isOpen()) popup.setText(summary + "\n" + path);
+        active?.remove();
+        const node = document.createElement("div");
+        const root = createRoot(node);
+        const { clientHeight: h, clientWidth: w } = m.getContainer();
+        const { x, y } = e.point;
+        const half = Math.min(172, w * 0.46);
+        const side =
+          Math.max(x, w - x) > half * 2 + 24 && Math.min(y, h - y) > 185;
+        const down = y < h / 2;
+        const popup = new gl.Popup({
+          anchor: side
+            ? x < w / 2
+              ? "left"
+              : "right"
+            : down
+              ? "top"
+              : "bottom",
+          offset: side
+            ? 9
+            : [
+                Math.max(half + 4, Math.min(w - half - 4, x)) - x,
+                down ? 9 : -9,
+              ],
+          closeOnClick: false,
+          className: "point-popup",
+          maxWidth: "min(344px, 92vw)",
+        });
+        active = popup;
+        popup.setLngLat(e.lngLat).setDOMContent(node).addTo(m);
+        const available = side ? Math.min(y, h - y) * 2 : Math.max(y, h - y);
+        popup
+          .getElement()
+          .style.setProperty(
+            "--point-height",
+            Math.max(100, available - 44) + "px",
+          );
+        popup.once("close", () => root.unmount());
+        root.render(
+          <PointPanel
+            map={m}
+            point={e.lngLat.wrap()}
+            water={
+              !!m.queryRenderedFeatures(e.point, { layers: ["water"] }).length
+            }
+            feature={featureAt(m, e.point)}
+          />,
+        );
       });
-      return () => m.remove();
+      return () => {
+        active?.remove();
+        m.remove();
+      };
     } catch {
       report("WebGL unavailable. Retry");
     }

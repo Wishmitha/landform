@@ -96,7 +96,12 @@ try {
       await p.mouse.click(540, 415);
       await p.waitForFunction(
         (name) =>
-          document.querySelector(".maplibregl-popup")?.innerText.includes(name),
+          [...document.querySelectorAll(".point-unit")].some((row) =>
+            row.innerText.includes(name),
+          ) &&
+          document
+            .querySelector(".point-panel h4")
+            ?.innerText.includes("m elevation"),
         expected,
         { timeout: 15000 },
       );

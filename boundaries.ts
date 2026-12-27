@@ -3,7 +3,6 @@ import type {
   LayerSpecification,
   GeoJSONSource,
   ExpressionSpecification,
-  LngLat,
 } from "maplibre-gl";
 import type { Feature, Polygon, Position } from "geojson";
 
@@ -337,30 +336,4 @@ export function contains(g: Polygon, lng: number, lat: number) {
     inRing(lng, lat, g.coordinates[0]) &&
     !g.coordinates.slice(1).some((r) => inRing(lng, lat, r))
   );
-}
-export async function hierarchy({ lng, lat }: LngLat) {
-  const entries = await select("polygon", 0, lng, lat, lng, lat);
-  const hits = await Promise.all(
-    entries.map(async ([key]) => {
-      const parts = await read<Part[]>(key);
-      const match = parts.find(([, g]) => contains(g, lng, lat));
-      if (match)
-        return { iso: key.slice(0, 3), level: +key[3], name: match[0] };
-    }),
-  );
-  const found = hits.filter((h) => !!h).sort((a, b) => a.level - b.level);
-  if (!found.length) return "";
-  const region = regions[found[0].iso];
-  return [
-    region.country,
-    ...found
-      .filter(
-        (h, i) => h.iso === found[0].iso && h.level !== found[i - 1]?.level,
-      )
-      .map(
-        (h) =>
-          displayName(h.name) +
-          (h.level > 2 ? " (" + region.units[h.level - 1] + ")" : ""),
-      ),
-  ].join("\n");
 }

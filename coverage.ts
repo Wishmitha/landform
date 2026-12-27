@@ -2,7 +2,14 @@ import type { Map as Atlas, MapGeoJSONFeature } from "maplibre-gl";
 import type { Position } from "geojson";
 import { feature, neighbors } from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
-import { read, select, regions, type Part } from "./boundaries";
+import {
+  contains,
+  displayName,
+  read,
+  select,
+  regions,
+  type Part,
+} from "./boundaries";
 
 type Bounds = [number, number, number, number];
 type Catalogue = {
@@ -251,4 +258,110 @@ export async function loadShard(key: string) {
   const entry = { parts, pairs };
   decoded.set(t, entry);
   return entry;
+}
+
+type RegionalMetadata = {
+  boundaryISO: string;
+  boundaryType: string;
+  boundaryCanonical: string;
+  admUnitCount: string;
+};
+let regionalSources: Promise<RegionalMetadata[]> | undefined;
+// Point inspection uses all intersecting polygon levels, independently of line visibility.
+export async function hierarchy(
+  { lng, lat }: { lng: number; lat: number },
+  signal?: AbortSignal,
+) {
+  const catalog = await world();
+  const covers = ([w, s, e, n]: Bounds) =>
+    lng >= w && lng <= e && lat >= s && lat <= n;
+  async function owners(paths: string[]) {
+    const matches = new Map<string, string>();
+    for (const path of paths) {
+      signal?.throwIfAborted();
+      const { parts } = await loadShard(path);
+      for (const [name, polygon, id] of parts) {
+        if (!name || !contains(polygon, lng, lat)) continue;
+        // Do not choose an arbitrary owner on a shared edge.
+        if (
+          ![
+            [-1, 0],
+            [1, 0],
+            [0, -1],
+            [0, 1],
+          ].every(([x, y]) => contains(polygon, lng + x * 1e-8, lat + y * 1e-8))
+        )
+          return;
+        matches.set(id, name);
+      }
+    }
+    if (matches.size === 1) return displayName([...matches.values()][0]);
+  }
+  const candidates = catalog.countries.filter((row) => row[3].some(covers));
+  const hits = (
+    await Promise.all(
+      candidates.map(async ([iso, code]) => {
+        const name = await owners(["countries/" + iso]);
+        return name ? { iso, code, name } : null;
+      }),
+    )
+  ).filter((c) => !!c);
+  if (hits.length !== 1) return;
+  const { iso, code, name } = hits[0];
+  const regional = regions[iso];
+  const original = await select("polygon", 0, lng, lat, lng, lat).catch(
+    () => [],
+  );
+  const units = [{ type: "Country", name: regional?.country || name }];
+  for (let level = 1; level <= 5; level++) {
+    signal?.throwIfAborted();
+    const key = iso + level,
+      meta = catalog.metadata[key],
+      prev = catalog.metadata[iso + (level - 1)];
+    if (meta?.[0] && meta[0] === prev?.[0] && meta[2] === prev[2]) continue;
+    // The global catalogue omits levels packaged in the original regional index.
+    if (meta?.[0] && !prev && regional?.units[level - 2]) {
+      const sources = await (regionalSources ??= fetch("/admin/sources.json")
+        .then((r) => r.json() as Promise<RegionalMetadata[]>)
+        .catch(() => {
+          regionalSources = undefined;
+          return [];
+        }));
+      if (
+        sources.some(
+          (row) =>
+            row.boundaryISO === iso &&
+            row.boundaryType === "ADM" + (level - 1) &&
+            row.boundaryCanonical === meta[0] &&
+            Number(row.admUnitCount) === meta[2],
+        )
+      )
+        continue;
+    }
+    const local = original
+      .filter(([id]) => id.startsWith(key))
+      .map(([id]) => id);
+    const paths = local.length
+      ? local
+      : (catalog.tiles[key] ?? []).flatMap((b, i) =>
+          covers(b) ? ["world/" + key + "_" + i] : [],
+        );
+    if (!paths.length) continue;
+    const unit = await owners(paths).catch(() => undefined);
+    if (!unit || /^(unknown|null|nan|not available)$/i.test(unit)) continue;
+    const label = regional?.units[level - 1] || meta?.[0]?.trim();
+    const type =
+      label &&
+      label.length < 36 &&
+      label.replace(/[’']/g, "") !== name.replace(/[’']/g, "") &&
+      !/[,;/]|unknown|not specified|^adm\d/i.test(label)
+        ? label
+        : "ADM " + level;
+    units.push({ type, name: unit });
+  }
+  return {
+    country: units[0].name,
+    code: /^[A-Z]{2}$/.test(code) ? code : iso,
+    units,
+  };
 }

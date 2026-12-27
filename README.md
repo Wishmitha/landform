@@ -67,7 +67,7 @@ Full test coverage and diagnostic findings are in [the verification report](BOUN
 
 At zoom 12.75 the English and Scottish samples showed OSM levels 6 and 10. The Fairfax, Virginia sample showed level 6 only. These local lines have no separate gbOpen name or lookup tier.
 
-The original click hierarchy and area-name supplement covers these three countries. Point lookup tests each simplified polygon part including holes, independently by level. These historical boundaries can disagree with newer linework or with each other, especially near coasts, reorganised authorities and narrow borders. US county equivalents may share a name. This is an atlas, unsuitable for jurisdictional decisions.
+The original area-name supplement covers these three countries. Point inspection also uses the worldwide polygon catalogue. Point lookup tests each simplified polygon part including holes, independently by level. These historical boundaries can disagree with newer linework or with each other, especially near coasts, reorganised authorities and narrow borders. US county equivalents may share a name. This is an atlas, unsuitable for jurisdictional decisions.
 
 ### Data preparation and tests
 
@@ -121,3 +121,15 @@ The separate [population supplement](public/features/population.gz) is about 244
 The live tile join checks ISO2 where supplied. The existing city distance limit extends to 8 km only for a matching UN record where both GeoNames and the tile indicate national capital. A shortened name without “City” must also be a listed GeoNames alias. Competing markers claiming one source ID in a view get no count. Alternate spellings, shifted anchors and tile omissions still affect coverage. For example the combined Sri Jayawardenepura Kotte – Colombo centre was left unmatched. The popup shows the actual fallback year where supplied.
 
 After generating filtered.tsv as above, run `sh scripts/population.sh` then `python3 scripts/population.py` from the repository root. The script caches UN inputs under .boundary-cache/pop and refreshes the four Wikidata batches sequentially. Keep the downloaded inputs to reproduce an exact snapshot as live statements may change. No bulk queries run in the browser. Run `node scripts/test-population.mjs` with Vite on port 5173 to check the colour variants, source IDs and sampled map labels.
+
+### Inspecting a point
+
+Click a place, summit or map point. [MapLibre feature queries](https://maplibre.org/maplibre-gl-js/docs/API/classes/Map/) identify selected symbols and rendered water. The point's own coordinates drive DEM and region lookups. The worldwide index selects country polygons and intersecting ADM1–5 files independently of zoom. The panel omits ambiguous owners and unavailable levels. A line on the map does not guarantee polygon coverage. Water detection depends on the loaded map tiles. Simplified shorelines, shared edges and small islands can leave gaps.
+
+Nearby distances are great-circle distances to feature anchors, within `radiusKm` (25 km in nearby.ts). Results describe the bundled GeoNames peak/volcano catalogue and named OpenFreeMap place points at z12, including hamlets. Some map-only peaks and smaller places are absent. The highest result requires a known elevation. The search checks up to 32 local shards and 15 settlement tiles, three tiles at a time. It withholds results if missing coverage or unsearched tiles could change the answer. Select a nearby name to centre the map.
+
+Only explicit settlement and summit selections request external article data. A [Wikibase sitelink](https://www.mediawiki.org/wiki/Wikibase/API) or Wikipedia tag takes priority. Without an identifier, [search](https://www.mediawiki.org/wiki/API:Page_info_in_search_results/en) sends the name and country to English Wikipedia. At most five results undergo name, coordinate, country and entity type checks. The Wikidata query checks identity only. Population stays on the existing snapshot. Variant names, unsupported entity types, API failures or ambiguous results may leave no preview.
+
+[Introductory text](https://www.mediawiki.org/wiki/Extension:TextExtracts) links to the contributing article and CC BY-SA. [Page images](https://www.mediawiki.org/wiki/API:Pageimages) require compatible Commons metadata and link to the file's author and licensing information. Requests use [anonymous cross-origin access](https://www.mediawiki.org/wiki/API:Cross-site_requests), identification and pacing under [Wikimedia API guidelines](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_API_Usage_Guidelines). Closing the panel cancels article requests. Shared tile loads may finish for reuse. The session retains up to 40 verified previews and 48 decoded place tiles.
+
+Run `node scripts/test-popup.mjs` against Vite on localhost:5173 with Chrome installed. Live checks need network access. Preview error cases use controlled API responses.
