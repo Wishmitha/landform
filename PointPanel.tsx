@@ -10,10 +10,43 @@ import { preview, type Preview } from "./preview";
 
 const coords = (p: gl.LngLat) =>
   p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°";
-const elevation = (p: gl.LngLat, unit = " m") =>
+const elevation = (p: gl.LngLat) =>
   inspect(p)
-    .then((v) => v.toLocaleString() + unit)
+    .then((v) => v.toLocaleString() + " m")
     .catch(() => "Elevation unavailable");
+const typeNames: Record<string, string> = {
+  city: "City",
+  town: "Town",
+  village: "Village",
+  hamlet: "Hamlet",
+  isolated_dwelling: "Isolated Dwelling",
+  peak: "Mountain",
+  volcano: "Volcano",
+  pass: "Mountain Pass",
+  fall: "Waterfall",
+  range: "Mountain Range",
+  desert: "Desert",
+  lake: "Lake",
+  reservoir: "Reservoir",
+  river: "River",
+};
+function featureType(f: Selection, reservoir = false) {
+  if (f.capital) return "National Capital";
+  if (f.kind === "lake") {
+    if (f.sea || /\bSea$/i.test(f.name)) return "Inland Sea";
+    if (reservoir || f.reservoir || /\bReservoir\b/i.test(f.name))
+      return "Reservoir";
+  }
+  return typeNames[f.kind] ?? f.kind;
+}
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="point-row">
+      <span>{label}</span>
+      {value}
+    </div>
+  );
+}
 type Area = Awaited<ReturnType<typeof hierarchy>>;
 export function PointPanel({
   map,
@@ -34,8 +67,10 @@ export function PointPanel({
   const directions =
     f?.name.trim() &&
     (city || summit || f.kind === "fall" || f.kind === "pass") &&
-    Number.isFinite(f.y) && Math.abs(f.y) <= 90 &&
-    Number.isFinite(f.x) && Math.abs(f.x) <= 180
+    Number.isFinite(f.y) &&
+    Math.abs(f.y) <= 90 &&
+    Number.isFinite(f.x) &&
+    Math.abs(f.x) <= 180
       ? new URLSearchParams({ api: "1", destination: `${f.y},${f.x}` })
       : null;
   const supported =
@@ -45,7 +80,7 @@ export function PointPanel({
   const [reading, setReading] = useState(
     water ? "Water" : "Reading elevation…",
   );
-  const [height, setHeight] = useState("");
+  const [height, setHeight] = useState("Reading elevation…");
   const [area, setArea] = useState<Area | null>(null);
   const [peaks, setPeaks] =
     useState<Partial<Awaited<ReturnType<typeof mountains>>>>();
@@ -59,8 +94,16 @@ export function PointPanel({
       ? Promise.resolve(undefined)
       : hierarchy(point, signal).catch(() => undefined);
     lookup.then(setArea);
-    if (!water) elevation(point).then(setReading);
-    if (city && target) elevation(target, " m elevation").then(setHeight);
+    const pointReading = water ? undefined : elevation(point);
+    pointReading?.then(setReading);
+    if (city && f) {
+      const same = f.x === x && f.y === y;
+      const settlementReading =
+        same && pointReading
+          ? pointReading
+          : elevation(new gl.LngLat(f.x, f.y));
+      settlementReading.then(setHeight);
+    }
     const timer = setTimeout(() => {
       mountains(x, y, signal)
         .then(setPeaks)
@@ -128,7 +171,9 @@ export function PointPanel({
               {h.name}
             </button>{" "}
             ·{" "}
-            {h.elevation != null ? h.elevation.toLocaleString() + " m" : h.kind}{" "}
+            {h.elevation != null
+              ? h.elevation.toLocaleString() + " m"
+              : (typeNames[h.kind] ?? h.kind)}{" "}
             · {h.distance.toFixed(2)} km
           </div>
         ) : (
@@ -142,30 +187,48 @@ export function PointPanel({
       {f?.name && (
         <>
           <h3>{f.name}</h3>
-          <div>
-            {f.capital ? "National capital · " : ""}
-            {f.kind === "fall" ? "Waterfall" : f.kind}
-            {summit
-              ? " · Summit " + (f.measure || "height unavailable")
-              : city
-                ? height && " · " + height
-                : " " + f.measure}
-          </div>
-          {target && <div>{coords(target)}</div>}
-          {city ? (
-            f.pop ? (
-              <details>
-                <summary>
-                  Population {f.pop.toLocaleString("en")} (
-                  {f.year || "year unknown"} · {f.populationSource})
-                </summary>
-                {f.scope}
-              </details>
-            ) : (
-              "Population unknown"
-            )
-          ) : (
-            <div>{f.source}</div>
+          <div>{featureType(f, article?.reservoir)}</div>
+          {(summit || f.kind === "pass") && (
+            <Detail
+              label="Elevation"
+              value={
+                f.height != null && Number.isFinite(f.height)
+                  ? f.height.toLocaleString() + " m"
+                  : "Unavailable"
+              }
+            />
+          )}
+          {f.kind === "fall" &&
+            f.height != null &&
+            f.height > 0 &&
+            Number.isFinite(f.height) && (
+              <Detail label="Height" value={f.height.toLocaleString() + " m"} />
+            )}
+          {(city || summit || f.kind === "pass" || f.kind === "fall") && (
+            <Detail
+              label="Coordinates"
+              value={coords(new gl.LngLat(f.x, f.y))}
+            />
+          )}
+          {city && (
+            <>
+              <Detail label="Elevation" value={height} />
+              {f.pop ? (
+                <details>
+                  <summary className="point-row">
+                    <span>Population</span>
+                    {f.pop.toLocaleString("en")} (
+                    {[f.year, f.populationSource].filter(Boolean).join(" · ")})
+                  </summary>
+                  {f.scope}
+                </details>
+              ) : (
+                <Detail label="Population" value="Unknown" />
+              )}
+            </>
+          )}
+          {f.kind === "river" && f.riverLength && (
+            <Detail label="Length" value={f.riverLength} />
           )}
           {supported && article === undefined && (
             <div role="status" className="wiki-check">
@@ -210,10 +273,12 @@ export function PointPanel({
       )}
       <h4>Map point</h4>
       <div className="point-row">
-        <span>Coordinates</span>{coords(point)}
+        <span>Coordinates</span>
+        {coords(point)}
       </div>
       <div className="point-row point-elevation">
-        <span>Elevation</span>{reading}
+        <span>Elevation</span>
+        {reading}
       </div>
       {!water &&
         (area

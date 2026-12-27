@@ -466,3 +466,9 @@ footer span {
   border-top: 1px solid #d8d9cb;
   font-weight: 600;
 }
+.point-panel summary.point-row span::after {
+  content: " ▸";
+}
+.point-panel details[open] summary.point-row span::after {
+  content: " ▾";
+}

@@ -1,3 +1,4 @@
+import { riverLength } from "./rivers";
 import type { Map as Atlas, GeoJSONSource, Point } from "maplibre-gl";
 import { icons, settlement, featureLayers } from "./symbols";
 type Population = {
@@ -559,6 +560,12 @@ export function featureAt(m: Atlas, p: Point) {
       lake.properties.id === Math.floor(lakeId / 10)
         ? String(lake.properties.id)
         : undefined,
+    sea: props.class === "sea" || props.inlandSea === true,
+    reservoir:
+      props.class === "reservoir" ||
+      props.water === "reservoir" ||
+      props.reservoir === true,
+    riverLength: kind === "river" ? riverLength(m, p, hit) : undefined,
     waterId: hit.id,
     source: "OSM · OpenFreeMap",
   } as Selection;
@@ -610,6 +617,9 @@ export type Selection = {
   wiki?: string;
   aliases?: string[];
   aliasText?: string;
+  sea?: boolean;
+  reservoir?: boolean;
+  riverLength?: string;
   waterId?: number | string;
   lakeId?: number;
   relation?: string;

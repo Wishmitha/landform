@@ -1,3 +1,4 @@
+import { riverLabel } from "./rivers";
 import { featureLayers } from "./symbols";
 import { borders, names, attribution } from "./boundaries";
 import gl, {
@@ -256,7 +257,7 @@ export const style: StyleSpecification = {
       layout: {
         "symbol-placement": "line",
         "symbol-spacing": 420,
-        "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
+        "text-field": riverLabel,
         "text-font": ["Noto Sans Italic"],
         "text-size": 11,
         "text-letter-spacing": 0.08,

@@ -59,7 +59,7 @@ try {
   await p.waitForTimeout(1500);
   assert.match(
     await p.locator(".maplibregl-popup").innerText(),
-    /90 m · vertical drop/,
+    /Height\s*90 m/,
   );
   console.log([...new Set(all.map((r) => r.icon))], errors);
   assert(all.some((r) => r.icon === "volcano"));

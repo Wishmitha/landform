@@ -8,7 +8,10 @@ import { lakeZoom } from "./atlas";
 import { featureNames, type Selection } from "./features";
 import { atlasTile } from "./nearby";
 
-type Info = ReturnType<typeof featureNames> & { sea: boolean };
+type Info = ReturnType<typeof featureNames> & {
+  sea: boolean;
+  reservoir: boolean;
+};
 const names = new Map<number, Info>();
 const parents = new Map<string, Map<number, Info>>();
 function remember(id: number, p: Record<string, unknown>) {
@@ -17,7 +20,11 @@ function remember(id: number, p: Record<string, unknown>) {
   if (!info.name) return;
   if (!names.has(id) && names.size >= 512)
     names.delete(names.keys().next().value!);
-  const value = { ...info, sea: p.class === "sea" };
+  const value = {
+    ...info,
+    sea: p.class === "sea",
+    reservoir: p.class === "reservoir" || p.water === "reservoir",
+  };
   names.set(id, value);
   return value;
 }
@@ -263,7 +270,13 @@ export function connectLakes(m: Atlas) {
         type: "Feature",
         id,
         geometry: { type: "Point", coordinates: anchor },
-        properties: { name: info.name, class: "lake", rank: features.length },
+        properties: {
+          name: info.name,
+          class: "lake",
+          inlandSea: info.sea,
+          reservoir: info.reservoir,
+          rank: features.length,
+        },
       });
     }
     previous.clear();

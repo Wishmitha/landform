@@ -78,13 +78,16 @@ try {
     const text = await panel.innerText();
     console.log(text);
     assert.equal(await panel.locator("h4").first().innerText(), "Map point");
-    assert.match(text, /Map point\s+Coordinates\s*-?[\d.]+°, -?[\d.]+°\s+Elevation\s*-?[\d,.]+ m/);
+    assert.match(
+      text,
+      /Map point\s+Coordinates\s*-?[\d.]+°, -?[\d.]+°\s+Elevation\s*-?[\d,.]+ m/,
+    );
     const box = await page.locator(".point-popup").boundingBox();
     assert(box.y >= 0 && box.y + box.height <= page.viewportSize().height);
     if (name === "Galle") {
       assert.match(text, /Galle District/);
-      assert.match(text, /Population 346,263/);
-      assert.match(text, /Galle · city/);
+      assert.match(text, /Population\s*346,263/);
+      assert.match(text, /Galle · City/);
       if (await panel.locator(".point-article").count()) {
         const before = requests;
         await page.mouse.click(...pos);
@@ -93,7 +96,7 @@ try {
       }
     }
     if (name === "Everest") assert.match(text, /Mount Everest · 8,848 m/);
-    if (name === "Paris") assert.match(text, /National capital/);
+    if (name === "Paris") assert.match(text, /National Capital/);
     await page.screenshot({ path: "/tmp/" + name + ".png" });
   }
   const checks = await page.evaluate(async () => {
@@ -113,7 +116,7 @@ try {
   assert.equal(await page.locator(".point-popup").count(), 1);
   assert(
     !(await page.locator(".point-panel").innerText()).includes(
-      "National capital",
+      "National Capital",
     ),
   );
   // Exercise missing, ambiguous, text-only, cached and failed responses without depending on live articles.

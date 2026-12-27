@@ -76,8 +76,7 @@ try {
     const text = await p.locator(".point-panel").innerText();
     console.log(text.split("\n").slice(0, 3));
     assert(text.includes(name) && text.includes("Map point"));
-    if (name === "Catarata Del Toro")
-      assert(text.includes("90 m · vertical drop"));
+    if (name === "Catarata Del Toro") assert(/Height\s*90 m/.test(text));
     await spinner.waitFor({ state: "hidden", timeout: 27000 });
     assert(requests > before);
     const title = await p

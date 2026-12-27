@@ -6,6 +6,7 @@ export type Preview = {
   title: string;
   url: string;
   intro: string;
+  reservoir?: boolean;
   photo?: Photo;
 };
 type Page = {
@@ -425,7 +426,11 @@ async function resolve(
       return;
     }
     trace("selected", method, p.title, confidence);
-    return p;
+    // Reuse the already verified item type for display only.
+    const reservoir =
+      f.kind === "lake" &&
+      facts.get(p.pageprops?.wikibase_item ?? "")?.types.includes("Q131681");
+    return { ...p, reservoir };
   }
   async function entities(ids: string[], explicit = false) {
     if (!ids.length) return;
@@ -610,6 +615,7 @@ export async function preview(
           title: p.title,
           url: p.canonicalurl!,
           intro: p.extract!,
+          reservoir: p.reservoir,
           photo: await photo(p, controller.signal).catch((e) => {
             trace("photo unavailable", e);
             return undefined;
