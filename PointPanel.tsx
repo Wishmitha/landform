@@ -9,9 +9,9 @@ import { lakeName, preview, type Preview } from "./preview";
 
 const coords = (p: gl.LngLat) =>
   p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°";
-const elevation = (p: gl.LngLat) =>
+const elevation = (p: gl.LngLat, unit = " m") =>
   inspect(p)
-    .then((v) => v.toLocaleString() + " m elevation")
+    .then((v) => v.toLocaleString() + unit)
     .catch(() => "Elevation unavailable");
 type Area = Awaited<ReturnType<typeof hierarchy>>;
 export function PointPanel({
@@ -59,7 +59,7 @@ export function PointPanel({
       : hierarchy(point, signal).catch(() => undefined);
     lookup.then(setArea);
     if (!water) elevation(point).then(setReading);
-    if (city && target) elevation(target).then(setHeight);
+    if (city && target) elevation(target, " m elevation").then(setHeight);
     const timer = setTimeout(() => {
       mountains(x, y, signal)
         .then(setPeaks)
@@ -207,8 +207,13 @@ export function PointPanel({
           )}
         </>
       )}
-      <h4>Map point · {reading}</h4>
-      <div>{coords(point)}</div>
+      <h4>Map point</h4>
+      <div className="point-row">
+        <span>Coordinates</span>{coords(point)}
+      </div>
+      <div className="point-row point-elevation">
+        <span>Elevation</span>{reading}
+      </div>
       {!water &&
         (area
           ? area.units.map(({ type, name }, i) => (

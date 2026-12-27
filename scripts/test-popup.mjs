@@ -77,7 +77,8 @@ try {
     const panel = page.locator(".point-panel");
     const text = await panel.innerText();
     console.log(text);
-    assert.match(text, /Map point · .*m elevation/);
+    assert.equal(await panel.locator("h4").first().innerText(), "Map point");
+    assert.match(text, /Map point\s+Coordinates\s*-?[\d.]+°, -?[\d.]+°\s+Elevation\s*-?[\d,.]+ m/);
     const box = await page.locator(".point-popup").boundingBox();
     assert(box.y >= 0 && box.y + box.height <= page.viewportSize().height);
     if (name === "Galle") {

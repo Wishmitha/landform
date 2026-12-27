@@ -41,8 +41,8 @@ for (const place of ["World", "Scotland", "Galle & Matara"]) {
 await page.mouse.click(650, 280);
 await page.waitForFunction(() =>
   document
-    .querySelector(".maplibregl-popup")
-    ?.innerText.includes("m elevation"),
+    .querySelector(".point-elevation")
+    ?.innerText.endsWith(" m"),
 );
 console.log(await page.locator(".maplibregl-popup").innerText());
 await page.getByLabel("Layers", { exact: true }).click();

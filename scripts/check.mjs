@@ -100,8 +100,8 @@ try {
             row.innerText.includes(name),
           ) &&
           document
-            .querySelector(".point-panel h4")
-            ?.innerText.includes("m elevation"),
+            .querySelector(".point-elevation")
+            ?.innerText.endsWith(" m"),
         expected,
         { timeout: 15000 },
       );
@@ -115,7 +115,7 @@ try {
         );
       results.push([
         place,
-        text.includes(expected) && text.includes("m elevation"),
+        text.includes(expected) && /Elevation\s*-?[\d,.]+ m/.test(text),
       ]);
     }
     await p.screenshot({ path: "/tmp/admin-" + place + ".png" });
