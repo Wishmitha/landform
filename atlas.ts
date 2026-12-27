@@ -7,8 +7,9 @@ import gl, {
 } from "maplibre-gl";
 import contour from "maplibre-contour";
 
-export const heights = [0, 100, 200, 500, 1000, 2000, 3000, 5000, 8000];
+export const heights = [-10, 0, 100, 200, 500, 1000, 2000, 3000, 5000, 8000];
 export const colors = [
+  "#398576",
   "#62a875",
   "#9dca78",
   "#c7d981",
@@ -155,8 +156,6 @@ export const style: StyleSpecification = {
           "interpolate",
           ["linear"],
           ["elevation"],
-          -10,
-          "#398576",
           ...heights.flatMap((h, i) => [h, colors[i]]),
         ],
       },

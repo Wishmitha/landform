@@ -330,7 +330,7 @@ function App() {
         />
         <footer>
           {heights.map((h) => (
-            <span key={h}>{h}</span>
+            <span key={h}>{h < 0 ? `≤−${Math.abs(h)}` : h}</span>
           ))}
         </footer>
         <div className="boundary-key">
