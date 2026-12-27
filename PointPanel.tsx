@@ -4,7 +4,7 @@ import { inspect } from "./atlas";
 import { hierarchy } from "./coverage";
 import type { Selection } from "./features";
 import { km, mountains, settlements, radiusKm, type Hit } from "./nearby";
-import { preview, type Preview } from "./preview";
+import { lakeName, preview, type Preview } from "./preview";
 
 const coords = (p: gl.LngLat) =>
   p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°";
@@ -16,7 +16,7 @@ type Area = Awaited<ReturnType<typeof hierarchy>>;
 export function PointPanel({
   map,
   point,
-  feature: f,
+  feature,
   water,
 }: {
   map: gl.Map;
@@ -24,10 +24,13 @@ export function PointPanel({
   feature?: Selection;
   water: boolean;
 }) {
+  const [f, setFeature] = useState(feature);
   const { lng: x, lat: y } = point;
   const city =
     f && ["cities", "towns", "capitals", "villages"].includes(f.layer);
   const summit = f && ["peak", "volcano"].includes(f.kind);
+  const supported =
+    city || summit || (f && ["river", "lake", "fall"].includes(f.kind));
   const target =
     f && km(x, y, f.x, f.y) > 0.005 ? new gl.LngLat(f.x, f.y) : undefined;
   const [reading, setReading] = useState(
@@ -56,17 +59,36 @@ export function PointPanel({
       settlements(x, y, signal)
         .then(setPlaces)
         .catch(() => setPlaces({}));
-      if (f && (city || summit)) {
-        const context =
-          f.qid || f.wiki
-            ? Promise.resolve(undefined)
-            : target
-              ? hierarchy(target, signal)
-              : lookup;
-        context
-          .then((a) => preview(f, a?.country ?? "", a?.code ?? "", signal))
-          .then((v) => setArticle(v ?? null))
-          .catch(() => setArticle(null));
+      if (f && supported) {
+        const deadline = AbortSignal.any([signal, AbortSignal.timeout(18000)]);
+        const onTimeout = () => {
+          if (!signal.aborted) setArticle(null);
+        };
+        deadline.addEventListener("abort", onTimeout, { once: true });
+        async function load(selected: Selection) {
+          if (!selected.name && selected.lakeId) {
+            const info = await lakeName(selected, map.getZoom(), deadline);
+            if (!info) return;
+            deadline.throwIfAborted();
+            selected = { ...selected, ...info };
+            setFeature(selected);
+          }
+          if (!selected.name) return;
+          const a =
+            selected.qid || selected.wiki
+              ? undefined
+              : target || water
+                ? await hierarchy(target ?? point, deadline)
+                : await lookup;
+          deadline.throwIfAborted();
+          return preview(selected, a?.country ?? "", a?.code ?? "", deadline);
+        }
+        load(f)
+          .then((v) => {
+            if (!deadline.aborted) setArticle(v ?? null);
+          })
+          .catch(() => setArticle(null))
+          .finally(() => deadline.removeEventListener("abort", onTimeout));
       }
     }, 150);
     return () => {
@@ -102,7 +124,7 @@ export function PointPanel({
   }
   return (
     <div className="point-panel">
-      {f && (
+      {f?.name && (
         <>
           <h3>{f.name}</h3>
           <div>
@@ -130,8 +152,10 @@ export function PointPanel({
           ) : (
             <div>{f.source}</div>
           )}
-          {(city || summit) && article === undefined && (
-            <div>Checking Wikipedia…</div>
+          {supported && article === undefined && (
+            <div role="status" className="wiki-check">
+              Checking Wikipedia…
+            </div>
           )}
           {article && (
             <div className="point-article">

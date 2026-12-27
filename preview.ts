@@ -1,5 +1,5 @@
-import type { Selection } from "./features";
-import { km } from "./nearby";
+import { waterName, type Selection } from "./features";
+import { km, atlasTile } from "./nearby";
 
 type Photo = { src: string; file: string; credit: string };
 export type Preview = {
@@ -55,6 +55,49 @@ async function request(
   if (!response.ok) throw Error("Wikimedia unavailable");
   return response.json();
 }
+// Large lakes can span tiles that do not contain their label. Only join identical IDs.
+const lakeNames = new Map<number, ReturnType<typeof waterName>>();
+export async function lakeName(
+  f: Selection,
+  zoom: number,
+  signal: AbortSignal,
+) {
+  const id = f.lakeId!;
+  if (lakeNames.has(id)) return lakeNames.get(id);
+  for (const z of [9, 6, 4]) {
+    if (z >= zoom) continue;
+    signal.throwIfAborted();
+    const n = 2 ** z;
+    const tile = await atlasTile(
+      z,
+      Math.floor(((f.x + 180) * n) / 360),
+      Math.floor(
+        (n * (1 - Math.asinh(Math.tan((f.y * Math.PI) / 180)) / Math.PI)) / 2,
+      ),
+      signal,
+    );
+    const layer = tile.layers.water_name;
+    for (let i = 0; i < (layer?.length ?? 0); i++) {
+      const label = layer.feature(i);
+      if (label.id !== id || label.properties.class !== "lake") continue;
+      const info = waterName(label.properties);
+      if (!info.name) continue;
+      if (lakeNames.size >= 40)
+        lakeNames.delete(lakeNames.keys().next().value!);
+      lakeNames.set(id, info);
+      return info;
+    }
+  }
+}
+const extended = (f: Selection) => f.kind === "lake" || f.kind === "river";
+function waterTitle(name: string) {
+  return normal(
+    name
+      .split(",")[0]
+      .replace(/\s*\([^()]+\)$/, "")
+      .replace(/^(river|lake)\s+|\s+(river|lake)$/gi, ""),
+  );
+}
 const coordinateOK = (p: Page, f: Selection) => {
   const c = p.coordinates?.[0];
   return (
@@ -73,6 +116,11 @@ async function resolve(
   code: string,
   signal: AbortSignal,
 ) {
+  const url = f.wiki?.match(
+    /^https?:\/\/([a-z-]{2,15})\.wikipedia\.org\/wiki\/([^?#]+)/,
+  );
+  if (url)
+    return { lang: url[1], title: decodeURIComponent(url[2]), id: f.qid };
   const tag = f.wiki?.match(/^([a-z-]{2,15}):(.+)$/);
   if (tag) return { lang: tag[1], title: tag[2], id: f.qid };
   if (f.qid && /^Q\d+$/.test(f.qid)) {
@@ -100,7 +148,15 @@ async function resolve(
       };
     return;
   }
-  if (!country || !code) return;
+  if ((!country || !code) && !f.relation) return;
+  const water = extended(f) || f.kind === "fall";
+  const names = f.aliases ?? [f.name];
+  const terms = [
+    ...new Set(
+      names.map((n) => n.replace(/["\\]/g, "").trim()).filter(Boolean),
+    ),
+  ].slice(0, 3);
+  if (!terms.length) return;
   const query = [f.name, country].map((t) => t.replace(/["\\]/g, ""));
   const data = await request(
     api("en"),
@@ -109,7 +165,9 @@ async function resolve(
       formatversion: "2",
       generator: "search",
       gsrlimit: "5",
-      gsrsearch: `intitle:"${query[0]}" "${query[1]}"`,
+      gsrsearch: water
+        ? terms.map((n) => 'intitle:"' + n + '"').join(" OR ")
+        : `intitle:"${query[0]}" "${query[1]}"`,
       prop: "coordinates|pageprops",
       ppprop: "wikibase_item|disambiguation",
     },
@@ -120,40 +178,64 @@ async function resolve(
     (p) =>
       p.pageprops?.disambiguation === undefined &&
       /^Q\d+$/.test(p.pageprops?.wikibase_item ?? "") &&
-      coordinateOK(p, f) &&
-      normal(p.title.split(",")[0]) === normal(f.name),
+      (extended(f) || coordinateOK(p, f)) &&
+      (water
+        ? names.some((n) => waterTitle(n) === waterTitle(p.title))
+        : normal(p.title.split(",")[0]) === normal(f.name)),
   );
   if (!candidates.length) return;
   const ids = candidates
     .map((p) => "wd:" + p.pageprops!.wikibase_item)
     .join(" ");
   const types =
-    f.kind === "peak" || f.kind === "volcano"
-      ? ["Q8502", "Q8072", "Q54050", "Q169358", "Q207326"]
-      : [
-          "Q515",
-          "Q3957",
-          "Q532",
-          "Q5084",
-          "Q486972",
-          "Q1549591",
-          "Q51929311",
-          "Q7930989",
-          "Q12813115",
-          "Q1093829",
-        ];
+    f.kind === "lake"
+      ? ["Q23397", "Q131681"]
+      : f.kind === "river"
+        ? ["Q4022"]
+        : f.kind === "fall"
+          ? ["Q34038"]
+          : f.kind === "peak" || f.kind === "volcano"
+            ? ["Q8502", "Q8072", "Q54050", "Q169358", "Q207326"]
+            : [
+                "Q515",
+                "Q3957",
+                "Q532",
+                "Q5084",
+                "Q486972",
+                "Q1549591",
+                "Q51929311",
+                "Q7930989",
+                "Q12813115",
+                "Q1093829",
+              ];
   const check = await request(
     "https://query.wikidata.org/sparql",
     {
-      query: `SELECT DISTINCT ?item ?iso WHERE { VALUES ?item { ${ids} } VALUES ?type { ${types.map((t) => "wd:" + t).join(" ")} } ?item wdt:P31 ?type; wdt:P17/wdt:${code.length === 3 ? "P298" : "P297"} ?iso }`,
+      query: `SELECT DISTINCT ?item ?iso ${extended(f) ? "?relation ?length" : ""} WHERE { VALUES ?item { ${ids} } VALUES ?type { ${types.map((t) => "wd:" + t).join(" ")} } ?item wdt:P31${water ? "/wdt:P279*" : ""} ?type; wdt:P17/wdt:${code.length === 3 ? "P298" : "P297"} ?iso .
+       ${extended(f) ? "OPTIONAL { ?item wdt:P402 ?relation } OPTIONAL { ?item p:P2043/psn:P2043 ?v . ?v wikibase:quantityAmount ?length ; wikibase:quantityUnit wd:Q11573 }" : ""} }`,
     },
     signal,
   );
   const verified = candidates.filter((p) =>
     check.results.bindings.some(
-      (r: { item: { value: string }; iso: { value: string } }) =>
-        r.iso.value === code &&
-        r.item.value.endsWith("/" + p.pageprops!.wikibase_item),
+      (r: {
+        item: { value: string };
+        iso: { value: string };
+        relation?: { value: string };
+        length?: { value: string };
+      }) => {
+        if (!r.item.value.endsWith("/" + p.pageprops!.wikibase_item))
+          return false;
+        if (f.relation && r.relation) return r.relation.value === f.relation;
+        if (!code || r.iso.value !== code) return false;
+        if (!extended(f)) return true;
+        // A river's article coordinate can be at its mouth. Bound the distance by its recorded length.
+        const c = p.coordinates?.[0];
+        return (
+          c &&
+          km(c.lon, c.lat, f.x, f.y) <= 5 + Number(r.length?.value ?? 0) / 1000
+        );
+      },
     ),
   );
   if (verified.length !== 1) return;
@@ -208,7 +290,10 @@ export async function preview(
   code: string,
   signal: AbortSignal,
 ) {
-  const key = [f.id, f.x, f.y, f.name].join("/");
+  const key =
+    extended(f) && f.waterId != null
+      ? [f.id, f.name].join("/")
+      : [f.id, f.x, f.y, f.name].join("/");
   const cached = cache.get(key);
   if (cached) return cached;
   const link = await resolve(f, country, code, signal);
@@ -237,7 +322,7 @@ export async function preview(
     p.missing ||
     p.pageprops?.disambiguation !== undefined ||
     (link.id && p.pageprops?.wikibase_item !== link.id) ||
-    (p.coordinates?.length && !coordinateOK(p, f)) ||
+    (!extended(f) && p.coordinates?.length && !coordinateOK(p, f)) ||
     !p.canonicalurl?.startsWith("https://" + link.lang + ".wikipedia.org/") ||
     !p.extract
   )

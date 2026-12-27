@@ -77,32 +77,38 @@ const zoom = 12,
   n = 2 ** zoom;
 let template: Promise<string> | undefined;
 const tiles = new Map<string, Promise<Item[]>>();
+export async function atlasTile(
+  z: number,
+  i: number,
+  j: number,
+  signal = new AbortController().signal,
+) {
+  const url = await (template ??= fetch(
+    "https://tiles.openfreemap.org/planet",
+    { signal: AbortSignal.timeout(8000) },
+  )
+    .then((r) => r.json())
+    .then((d) => d.tiles[0] as string)
+    .catch((e) => {
+      template = undefined;
+      throw e;
+    }));
+  const response = await fetch(
+    url
+      .replace("{z}", String(z))
+      .replace("{x}", String(i))
+      .replace("{y}", String(j)),
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) },
+  );
+  if (!response.ok) throw Error("Missing tile");
+  return new VectorTile(new Pbf(new Uint8Array(await response.arrayBuffer())));
+}
 function places(i: number, j: number) {
   const key = i + "/" + j;
   const cached = tiles.get(key);
   if (cached) return cached;
   async function load() {
-    const url = await (template ??= fetch(
-      "https://tiles.openfreemap.org/planet",
-      { signal: AbortSignal.timeout(8000) },
-    )
-      .then((r) => r.json())
-      .then((d) => d.tiles[0] as string)
-      .catch((e) => {
-        template = undefined;
-        throw e;
-      }));
-    const response = await fetch(
-      url
-        .replace("{z}", String(zoom))
-        .replace("{x}", String(i))
-        .replace("{y}", String(j)),
-      { signal: AbortSignal.timeout(8000) },
-    );
-    if (!response.ok) throw Error("Missing tile");
-    const layer = new VectorTile(
-      new Pbf(new Uint8Array(await response.arrayBuffer())),
-    ).layers.place;
+    const layer = (await atlasTile(zoom, i, j)).layers.place;
     const items: Item[] = [];
     for (let k = 0; k < (layer?.length ?? 0); k++) {
       const f = layer.feature(k),

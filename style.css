@@ -431,3 +431,29 @@ footer span {
 .point-article a + a {
   font: bold 14px Georgia;
 }
+.wiki-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #516458;
+  margin-top: 5px;
+}
+.wiki-check::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid #bac9bf;
+  border-top-color: #245d58;
+  animation: wiki-spin 0.9s linear infinite;
+}
+@keyframes wiki-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wiki-check::before {
+    animation: none;
+  }
+}

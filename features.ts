@@ -395,7 +395,12 @@ function collect(
       source + (volcanoClass.has(row) ? " · GeoNames volcano" : ""),
       measurement,
       false,
-      { height: val },
+      {
+        height: val,
+        ...(fall && typeof meta === "string" && /^Q\d+$/.test(meta)
+          ? { qid: meta }
+          : {}),
+      },
     );
   }
   return points;
@@ -494,9 +499,98 @@ export function connectFeatures(m: Atlas, fail: () => void) {
   });
 }
 export function featureAt(m: Atlas, p: Point) {
-  return m.queryRenderedFeatures(p, {
+  const marker = m.queryRenderedFeatures(p, {
     layers: featureLayers.map((l) => l.id),
   })[0]?.properties as Selection | undefined;
+  if (marker) return marker;
+  const hits = m.queryRenderedFeatures(p, {
+    layers: ["seas", "riverNames", "rivers", "water"],
+  });
+  let hit = hits.find(
+    (h) =>
+      (h.layer.id === "seas" && h.properties.class === "lake") ||
+      (["riverNames", "rivers"].includes(h.layer.id) && h.properties.name),
+  );
+  const lake = hits.find(
+    (h) => h.layer.id === "water" && h.properties.class === "lake",
+  );
+  if (!hit && !lake) {
+    const nearby = m
+      .queryRenderedFeatures(
+        [
+          [p.x - 3, p.y - 3],
+          [p.x + 3, p.y + 3],
+        ],
+        { layers: ["rivers"] },
+      )
+      .filter((h) => h.properties.name);
+    if (new Set(nearby.map((h) => h.properties.name)).size === 1)
+      hit = nearby[0];
+  }
+  hit ??= lake;
+  if (!hit) return;
+  const kind = hit.properties.class;
+  const lakeId =
+    kind === "lake" && typeof hit.id === "number" ? hit.id : undefined;
+  const label =
+    lakeId && !hit.properties.name
+      ? m.querySourceFeatures("atlas", {
+          sourceLayer: "water_name",
+          filter: ["==", ["id"], lakeId],
+        })[0]
+      : undefined;
+  const props = { ...hit.properties, ...label?.properties };
+  const info = waterName(props);
+  if (!info.name && !lakeId) return;
+  const { lng: x, lat: y } = m.unproject(p).wrap();
+  return {
+    id: kind + "/" + (hit.id ?? [x, y]),
+    kind,
+    layer: hit.layer.id,
+    capital: false,
+    measure: "",
+    x,
+    y,
+    ...info,
+    lakeId,
+    // OpenMapTiles encodes relation features as osm_id * 10 + 3.
+    relation:
+      lakeId &&
+      lakeId % 10 === 3 &&
+      lake?.id === lakeId &&
+      lake.properties.id === Math.floor(lakeId / 10)
+        ? String(lake.properties.id)
+        : undefined,
+    waterId: hit.id,
+    source: "OSM · OpenFreeMap",
+  } as Selection;
+}
+export function waterName(p: Record<string, unknown>) {
+  const name = String(p["name:en"] || p.name || p.name_int || "");
+  const aliases = [
+    ...new Set(
+      [
+        name,
+        p.name,
+        p.name_int,
+        p.name_en,
+        p["name:latin"],
+        p.alt_name,
+        p.loc_name,
+      ].filter((n): n is string => typeof n === "string" && !!n),
+    ),
+  ];
+  return {
+    name,
+    aliases,
+    qid: typeof p.wikidata === "string" ? p.wikidata : undefined,
+    wiki:
+      typeof p.wikipedia === "string"
+        ? p.wikipedia
+        : typeof p["wikipedia:en"] === "string"
+          ? "en:" + p["wikipedia:en"]
+          : undefined,
+  };
 }
 
 export type Selection = {
@@ -516,4 +610,8 @@ export type Selection = {
   measure: string;
   qid?: string;
   wiki?: string;
+  aliases?: string[];
+  waterId?: number | string;
+  lakeId?: number;
+  relation?: string;
 };
