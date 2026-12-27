@@ -127,14 +127,25 @@ function App() {
         });
         active = popup;
         popup.setLngLat(e.lngLat).setDOMContent(node).addTo(m);
-        const available = side ? Math.min(y, h - y) * 2 : Math.max(y, h - y);
-        popup
-          .getElement()
-          .style.setProperty(
-            "--point-height",
-            Math.max(100, available - 44) + "px",
-          );
-        popup.once("close", () => root.unmount());
+        // Keep the top accessible as asynchronous content changes the popup size.
+        const panel = popup.getElement();
+        const tip = panel.querySelector<HTMLElement>(".maplibregl-popup-tip");
+        const layout = new ResizeObserver(() => {
+          const height = panel.offsetHeight;
+          const top = side ? y - height / 2 : down ? y + 9 : y - 9 - height;
+          const fitted = Math.max(4, Math.min(top, h - height - 4));
+          const shift = fitted - top;
+          panel.style.top = shift + "px";
+          if (tip) {
+            if (side) tip.style.translate = `0 ${-shift}px`;
+            else tip.style.visibility = shift ? "hidden" : "";
+          }
+        });
+        layout.observe(panel);
+        popup.once("close", () => {
+          layout.disconnect();
+          root.unmount();
+        });
         root.render(
           <PointPanel
             map={m}
