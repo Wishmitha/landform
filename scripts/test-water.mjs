@@ -78,7 +78,7 @@ try {
     assert(text.includes(name) && text.includes("Map point"));
     if (name === "Catarata Del Toro")
       assert(text.includes("90 m · vertical drop"));
-    await spinner.waitFor({ state: "hidden", timeout: 21000 });
+    await spinner.waitFor({ state: "hidden", timeout: 27000 });
     assert(requests > before);
     const title = await p
       .locator(".point-article > a[target]")

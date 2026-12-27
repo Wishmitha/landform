@@ -80,7 +80,7 @@ function collect(
       }
     } else natural.push([...row]);
   }
-  const links = new Map<string, { qid?: string; wiki?: string }>();
+  const links = new Map<string, Partial<Selection>>();
   function add(
     row: Row,
     layer: string,
@@ -149,13 +149,10 @@ function collect(
       const id = sourceLayer + ":" + (f.id ?? [x, y, name].join("/"));
       if (seen.has(id)) continue;
       seen.add(id);
-      if (p.wikidata || p.wikipedia || p["wikipedia:en"])
-        links.set(id, {
-          qid: p.wikidata,
-          wiki:
-            p.wikipedia ||
-            (p["wikipedia:en"] ? "en:" + p["wikipedia:en"] : undefined),
-        });
+      const { qid, wiki, aliases } = featureNames(p);
+      const alternatives = aliases.filter((a) => a !== name);
+      if (qid || wiki || alternatives.length)
+        links.set(id, { qid, wiki, aliasText: alternatives.join(";") });
       if (sourceLayer === "mountain_peak") {
         const kind = type === "saddle" ? "pass" : type;
         if (["peak", "pass", "volcano"].includes(kind))
@@ -540,7 +537,7 @@ export function featureAt(m: Atlas, p: Point) {
         })[0]
       : undefined;
   const props = { ...hit.properties, ...label?.properties };
-  const info = waterName(props);
+  const info = featureNames(props);
   if (!info.name && !lakeId) return;
   const { lng: x, lat: y } = m.unproject(p).wrap();
   return {
@@ -565,7 +562,7 @@ export function featureAt(m: Atlas, p: Point) {
     source: "OSM · OpenFreeMap",
   } as Selection;
 }
-export function waterName(p: Record<string, unknown>) {
+export function featureNames(p: Record<string, unknown>) {
   const name = String(p["name:en"] || p.name || p.name_int || "");
   const aliases = [
     ...new Set(
@@ -611,6 +608,7 @@ export type Selection = {
   qid?: string;
   wiki?: string;
   aliases?: string[];
+  aliasText?: string;
   waterId?: number | string;
   lakeId?: number;
   relation?: string;

@@ -60,7 +60,7 @@ export function PointPanel({
         .then(setPlaces)
         .catch(() => setPlaces({}));
       if (f && supported) {
-        const deadline = AbortSignal.any([signal, AbortSignal.timeout(18000)]);
+        const deadline = AbortSignal.any([signal, AbortSignal.timeout(24000)]);
         const onTimeout = () => {
           if (!signal.aborted) setArticle(null);
         };
@@ -75,13 +75,19 @@ export function PointPanel({
           }
           if (!selected.name) return;
           const a =
-            selected.qid || selected.wiki
-              ? undefined
-              : target || water
-                ? await hierarchy(target ?? point, deadline)
-                : await lookup;
+            target || water
+              ? await hierarchy(target ?? point, deadline).catch(
+                  () => undefined,
+                )
+              : await lookup;
           deadline.throwIfAborted();
-          return preview(selected, a?.country ?? "", a?.code ?? "", deadline);
+          return preview(
+            selected,
+            a?.country ?? "",
+            a?.code ?? "",
+            deadline,
+            a?.units.slice(1, 3).map((u) => u.name),
+          );
         }
         load(f)
           .then((v) => {

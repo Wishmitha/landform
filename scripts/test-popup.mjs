@@ -121,14 +121,19 @@ try {
     const { preview } = await import("/preview.ts");
     const original = window.fetch;
     let count = 0;
+    let outcome = "text";
     const signal = new AbortController().signal;
     const f = { kind: "peak", x: 0, y: 0, name: "Example", wiki: "en:Example" };
     try {
       window.fetch = async (url, ...args) => {
+        if (String(url).startsWith("https://www.wikidata.org/"))
+          return Response.json({ search: [] });
         if (!String(url).startsWith("https://en.wikipedia.org/"))
           return original(url, ...args);
         count++;
-        if (count === 3) return new Response("", { status: 503 });
+        if (outcome === "missing")
+          return Response.json({ query: { pages: [] } });
+        if (outcome === "failed") return new Response("", { status: 503 });
         return Response.json({
           query: {
             pages: [
@@ -136,7 +141,8 @@ try {
                 title: f.name,
                 canonicalurl: "https://en.wikipedia.org/wiki/Example",
                 extract: "Intro",
-                pageprops: count === 2 ? { disambiguation: "" } : {},
+                pageprops:
+                  outcome === "ambiguous" ? { disambiguation: "" } : {},
               },
             ],
           },
@@ -144,17 +150,23 @@ try {
       };
       const a = await preview({ ...f, id: "text" }, "", "", signal);
       await preview({ ...f, id: "text" }, "", "", signal);
+      const cacheCalls = count;
+      outcome = "ambiguous";
       const b = await preview({ ...f, id: "ambiguous" }, "", "", signal);
+      outcome = "failed";
       const c = await preview({ ...f, id: "failed" }, "", "", signal).catch(
         () => "failed",
       );
+      outcome = "missing";
       const d = await preview(
         { ...f, id: "missing", wiki: undefined },
         "",
         "",
         signal,
       );
-      return [a?.intro, a?.photo, b, c, d, count];
+      outcome = "text";
+      const retry = await preview({ ...f, id: "failed" }, "", "", signal);
+      return [a?.intro, a?.photo, b, c, d, cacheCalls, retry?.intro];
     } finally {
       window.fetch = original;
     }
@@ -165,7 +177,8 @@ try {
     undefined,
     "failed",
     undefined,
-    3,
+    1,
+    "Intro",
   ]);
 } finally {
   await browser.close();
