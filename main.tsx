@@ -83,7 +83,18 @@ function App() {
       });
       m.on("movestart", () => open(""));
       let active: gl.Popup | undefined;
-      m.on("movestart", () => active?.remove());
+      // MapLibre resize() emits movestart, move, resize and moveend synchronously.
+      // A growing panel can add a page scrollbar and trigger that cycle itself.
+      let resizeVersion = 0;
+      m.on("resize", () => resizeVersion++);
+      m.on("movestart", () => {
+        const popup = active;
+        if (!popup) return;
+        const version = resizeVersion;
+        queueMicrotask(() => {
+          if (popup === active && version === resizeVersion) popup.remove();
+        });
+      });
       m.on("click", (e) => {
         open("");
         active?.remove();
@@ -118,8 +129,17 @@ function App() {
         // Keep the top accessible as asynchronous content changes the popup size.
         const panel = popup.getElement();
         const tip = panel.querySelector<HTMLElement>(".maplibregl-popup-tip");
-        const layout = new ResizeObserver(() => {
+        function fitPanel() {
+          const { clientHeight: h, clientWidth: w } = m.getContainer();
+          const { y } = m.project(popup.getLngLat());
           const height = panel.offsetHeight;
+          const left =
+            panel.getBoundingClientRect().left -
+            m.getContainer().getBoundingClientRect().left -
+            panel.offsetLeft;
+          panel.style.left =
+            Math.max(4 - left, Math.min(0, w - panel.offsetWidth - left - 4)) +
+            "px";
           const top = side ? y - height / 2 : down ? y + 9 : y - 9 - height;
           const fitted = Math.max(4, Math.min(top, h - height - 4));
           const shift = fitted - top;
@@ -128,9 +148,13 @@ function App() {
             if (side) tip.style.translate = `0 ${-shift}px`;
             else tip.style.visibility = shift ? "hidden" : "";
           }
-        });
+        }
+        const layout = new ResizeObserver(fitPanel);
         layout.observe(panel);
+        m.on("resize", fitPanel);
         popup.once("close", () => {
+          if (active === popup) active = undefined;
+          m.off("resize", fitPanel);
           layout.disconnect();
           root.unmount();
         });

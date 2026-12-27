@@ -113,10 +113,10 @@ export function PointPanel({
         .catch(() => setPlaces({}));
       if (f && supported) {
         const deadline = AbortSignal.any([signal, AbortSignal.timeout(24000)]);
-        const onTimeout = () => {
+        const omitPreview = () => {
           if (!signal.aborted) setArticle(null);
         };
-        deadline.addEventListener("abort", onTimeout, { once: true });
+        deadline.addEventListener("abort", omitPreview, { once: true });
         async function load(selected: Selection) {
           if (!selected.name && selected.lakeId) {
             const info = await lakeName(selected, map.getZoom(), deadline);
@@ -145,8 +145,8 @@ export function PointPanel({
           .then((v) => {
             if (!deadline.aborted) setArticle(v ?? null);
           })
-          .catch(() => setArticle(null))
-          .finally(() => deadline.removeEventListener("abort", onTimeout));
+          .catch(omitPreview)
+          .finally(() => deadline.removeEventListener("abort", omitPreview));
       }
     }, 150);
     return () => {
