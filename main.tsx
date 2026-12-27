@@ -1,3 +1,4 @@
+import { Locate } from "./Locate";
 import { connectLakes } from "./lakes";
 import { PointPanel } from "./PointPanel";
 import { Fragment } from "react";
@@ -331,6 +332,7 @@ function App() {
         <button aria-label="World view" onClick={world}>
           <Globe2 />
         </button>
+        <Locate map={map} />
       </nav>
       <aside>
         <b>
