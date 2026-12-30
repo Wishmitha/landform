@@ -1,3 +1,4 @@
+import { policy } from "./administrative";
 import {
   diagnostics,
   loadShard,
@@ -143,9 +144,8 @@ async function polygons(
           hit = {
             id,
             name:
-              id === "USA"
-                ? "United States"
-                : displayName(name).replace(/ District$/, ""),
+              policy.regions[id]?.nationalSideName ??
+              displayName(name).replace(/ District$/, ""),
           };
         }
       return hit;
@@ -454,7 +454,7 @@ export function sideLabels(m: Atlas) {
   function schedule() {
     clearTimeout(timer);
     const token = ++generation;
-    if (!enabled || m.getZoom() < 7 || m.isMoving()) {
+    if (!enabled || m.getZoom() < policy.sideZoom[0] || m.isMoving()) {
       overlay.hidden = true;
       return;
     }

@@ -34,7 +34,7 @@ def load(key):
 def cell(p,step):
     return (math.floor(p.x/step),math.floor(p.y/step)) if step else (0,0)
 
-def prepare(key,step,parents):
+def prepare(key,step,parents,simplify):
     regions=load(key)
     bins=defaultdict(list)
     labels=defaultdict(list)
@@ -46,7 +46,7 @@ def prepare(key,step,parents):
         largest=max(get_parts(geom),key=lambda p:p.area)
         anchor=polylabel(largest,tolerance=.002) if largest.is_valid else largest.representative_point()
         idx=cell(anchor,step)
-        slim=geom.simplify(.001) if key.startswith('USA') else geom
+        slim=geom.simplify(simplify) if simplify else geom
         for piece in get_parts(slim):
             bins[cell(piece.representative_point(),step)].append((name,piece,uid))
         labels[idx].append([name,round(anchor.x,5),round(anchor.y,5)])
@@ -75,11 +75,17 @@ def prepare(key,step,parents):
     print(key,len(regions),len(shared))
     return regions
 
-for iso in ['GBR','USA','LKA']:
-    prepare(iso+'1',10 if iso=='USA' else 0,None)
-    districts=prepare(iso+'2',5 if iso=='USA' else 0,None)
-    if iso=='LKA':
-        divisions=prepare('LKA3',0,districts)
-        prepare('LKA4',.4,divisions)
+policy = json.loads(Path("config/administrative-regions.json").read_text())
+countries = policy.get("countries", [])
+if len({c["iso"] for c in countries}) != len(countries):
+    raise ValueError("Duplicate ISO code in administrative-regions.json")
+for country in countries:
+    settings = country.get("prepare", {})
+    local = country.get("replacement", {}).get("levels", [])
+    previous = None
+    for level, step in enumerate(settings.get("steps", []), 1):
+        previous = prepare(country["iso"] + str(level), step,
+                           previous if level in local else None,
+                           settings.get("simplify", 0))
 (out/'index.json').write_text(json.dumps(manifest,separators=(',',':')))
 (out/'sources.json').write_text(json.dumps(credits,indent=2))

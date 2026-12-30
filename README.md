@@ -39,7 +39,7 @@ The existing OpenFreeMap planet source supplies global linework. Its [TileJSON](
 | Around 10 | Levels 7–8 where supplied, plus Sri Lankan divisional secretariats |
 | Around 12 | Levels 9–11 where supplied, plus Sri Lankan Grama Niladhari divisions |
 
-Higher tiers persist when present in the current tiles. A view entirely inside a subdivision can have no enclosing boundary on screen. These are styling ranges, not claims of complete worldwide coverage. Numeric OSM tags have different local meanings. Most sampled inland segments have no country ID. The regions table in boundaries.ts configures country-specific gbOpen units and zoom thresholds separately from the global tiers. The island mask retains OSM 2, 4 and 5 and replaces deeper lines with gbOpen. Mask edges and unflagged disputes are subject to source limitations.
+Higher tiers persist when present in the current tiles. A view entirely inside a subdivision can have no enclosing boundary on screen. These are styling ranges, not claims of complete worldwide coverage. Numeric OSM tags have different local meanings. Most sampled inland segments have no country ID. The country list in `config/administrative-regions.json` configures country-specific gbOpen units and zoom thresholds separately from the global tiers. The island mask retains OSM 2, 4 and 5 and replaces deeper lines with gbOpen. Mask edges and unflagged disputes are subject to source limitations.
 
 ### Line key and paired names
 
@@ -53,7 +53,7 @@ National pairs use [Natural Earth 1:10m countries](https://www.naturalearthdata.
 
 Subnational coverage comes from the [gbOpen catalogue](https://www.geoboundaries.org/api/current/gbOpen/ALL/ALL/). The snapshot includes 198 ADM1, 178 ADM2, 80 ADM3, 21 ADM4 and 2 ADM5 country layers including the original regional datasets. These are data counts, not a guarantee of labels. For example, GB ADM3 repeats the county layer. Dates span 2005–2024. Of the new layers, 44 simplified files differ from their advertised feature counts. We excluded five layers requiring further licence review and two above the 20,000-unit preparation limit (France and India ADM5). See [source and download catalogue](public/admin/world/index.html) for the exact layers, dates, feature availability and original licences. Each adapted layer remains separate and carries its source terms.
 
-The static index describes geographic extents, level metadata and coverage gaps. Only intersecting polygon files for eligible levels load. For new layers, shared TopoJSON arcs identify adjacent owners by stable source IDs. The drawn OSM line must pass between two matching polygon interiors near the anchors, and both owners must share an arc. A country-specific mapping can override the default candidate levels in coverage.ts. The generic fallback uses available ADM layers and skips repeated administrative units. OSM numbers determine which candidates to test, not the identities of the neighbours. A high-priority line can also support an independently verified district pair farther along it. Sri Lankan local lines and existing US, UK and Sri Lankan polygons still use the original datasets.
+The static index describes geographic extents, level metadata and coverage gaps. Only intersecting polygon files for eligible levels load. For new layers, shared TopoJSON arcs identify adjacent owners by stable source IDs. The drawn OSM line must pass between two matching polygon interiors near the anchors, and both owners must share an arc. A country-specific mapping can override the default candidate levels in `config/administrative-regions.json`. The generic fallback uses available ADM layers and skips repeated administrative units. OSM numbers determine which candidates to test, not the identities of the neighbours. A high-priority line can also support an independently verified district pair farther along it. Sri Lankan local lines and existing US, UK and Sri Lankan polygons still use the original datasets.
 
 The preparation script resolves English ADM1 names by matching Natural Earth subdivisions within the same country only when intersection covers over 86% of both polygons. Other names come from the supplied shapeName. Missing names are skipped. Distinct vintages, clipping, simplified geometry, administrative reorganizations, conflicting claims and incomplete OSM coverage can leave visible lines without reliable names. The popup and optional area-name layer retain their original regional coverage.
 
@@ -173,3 +173,23 @@ The line and chart use the same 100 evenly spaced great-circle samples, includin
 Each stage uses up to four concurrent tile reads and the finest zoom fitting a 24-tile budget (up to z14 for water and z12 for terrain). Long profiles use coarser tiles and can miss small islands, lakes and narrow peaks. Failed tiles and samples beyond Web Mercator coverage leave gaps. The map line is clipped to the projection's latitude range.
 
 With Vite running at localhost:5173 and Chrome installed, run `node scripts/test-profile.mjs` for live tile, missing-data, desktop and touch checks.
+
+### Editing administrative rules
+
+Edit [administrative-regions.json](config/administrative-regions.json). Add one object to `countries` per ISO 3166-1 alpha-3 code. The array allows duplicate codes to be detected. Replace this illustrative code and values with the verified local hierarchy.
+
+```json
+{
+  "iso": "XAA",
+  "country": "Example",
+  "units": ["Region", "District"],
+  "osm": [4, 7],
+  "zoom": [6, 9]
+}
+```
+
+Each array starts at ADM1. Here OSM 4 selects ADM1 and OSM 7 selects ADM2 for polygon matching. Regional name files become eligible at zooms 6 and 9, subject to the global label fades. Omitted mappings use the ordered ADM candidates in `priorities`. Missing names use dataset metadata. Global `tiers` control OSM strokes, `areaZoom` controls regional label fades and default file thresholds (ADM1–4), and `sideZoom` controls paired labels (ADM0–5). `aliases` supplies exact text corrections across labels and point inspection. `nationalSideName` overrides a national label by polygon ID.
+
+Only use `replacement` with existing sibling line files. The first matching closed longitude/latitude ring takes precedence for subnational OSM lines. It retains the two configured OSM levels and suppresses deeper OSM lines inside the mask. Sri Lanka uses ADM3 and ADM4 files with a `lineLead` of 0.25 zoom. Keep the mask clear of southern India. File IDs use the ISO code and ADM number. Optional `prepare.steps` sets the offline grid size in degrees per level (zero for unsplit), and `simplify` sets the polygon tolerance.
+
+Configuration cannot supply missing geometry. No data rebuild is needed for display changes. Run `node scripts/test-administrative.mjs` with Node 24, then reload `npm run dev` or run `npm run build` for production.
