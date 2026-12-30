@@ -168,7 +168,9 @@ To rebuild, use Python 3.10+ with Shapely 2 and curl, then run `python3 scripts/
 
 Click or tap a map point and choose **Elevation profile**, then select the other endpoint. Hover, drag, tap or use the arrow keys on the graph to locate a sample on the map. Escape cancels or clears the profile.
 
-The line and chart use the same 100 evenly spaced great-circle samples, including both endpoints. Minima and maxima describe those samples only. The profile checks OpenFreeMap water polygons first and shows mapped water at 0 m by convention, including high lakes. There is no bathymetry. Negative land elevations come directly from the same Mapterhorn DEM as point inspection.
+Click the moving **+** or tap the confirmed line to add up to 20 intermediate waypoints. Drag a handle to reshape the line, or select it and choose **Remove waypoint**. A and B stay fixed. Consecutive points must be at least one metre apart. Elevation updates after releasing a handle.
+
+The line and chart share 100 samples including both endpoints. A straight profile keeps equal spacing. Edited profiles divide 99 intervals approximately in proportion to each great-circle leg’s length, including each waypoint once. The horizontal axis shows cumulative distance. Minima and maxima describe those samples only. The profile checks OpenFreeMap water polygons first and shows mapped water at 0 m by convention, including high lakes. There is no bathymetry. Negative land elevations come directly from the same Mapterhorn DEM as point inspection.
 
 Each stage uses up to four concurrent tile reads and the finest zoom fitting a 24-tile budget (up to z14 for water and z12 for terrain). Long profiles use coarser tiles and can miss small islands, lakes and narrow peaks. Failed tiles and samples beyond Web Mercator coverage leave gaps. The map line is clipped to the projection's latitude range.
 

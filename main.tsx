@@ -27,6 +27,9 @@ import { scaleWidth } from "./search";
 function App() {
   const map = useRef<gl.Map | null>(null);
   const [profile, setProfile] = useState<ProfileLine>();
+  const insertWaypoint = useRef<((e: gl.MapMouseEvent) => boolean) | null>(
+    null,
+  );
   const pendingStart = useRef<gl.LngLat | null>(null);
   const clearProfile = React.useCallback(() => {
     pendingStart.current = null;
@@ -107,10 +110,12 @@ function App() {
         active?.remove();
         if (pendingStart.current) {
           const a = pendingStart.current;
+          if (a.distanceTo(e.lngLat) < 1) return;
           pendingStart.current = null;
           setProfile({ a, b: e.lngLat.wrap() });
           return;
         }
+        if (insertWaypoint.current?.(e)) return;
         const node = document.createElement("div");
         const root = createRoot(node);
         const { clientHeight: h, clientWidth: w } = m.getContainer();
@@ -261,7 +266,12 @@ function App() {
       </header>
       <main id="map" />
       {profile && map.current && (
-        <Profile map={map.current} line={profile} close={clearProfile} />
+        <Profile
+          insertWaypoint={insertWaypoint}
+          map={map.current}
+          line={profile}
+          close={clearProfile}
+        />
       )}
       {(status || boundaryStatus) && (
         <button

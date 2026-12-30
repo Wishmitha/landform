@@ -10,11 +10,12 @@ export type Sample = {
   distance: number;
   elevation?: number;
   water?: boolean;
+  segment?: number;
 };
 
 // Travel a fixed fraction of the great-circle arc from the initial bearing.
 // Keep longitudes continuous for drawing, wrapping only for tile access.
-export function transect(a: gl.LngLat, b: gl.LngLat): Sample[] {
+export function transect(a: gl.LngLat, b: gl.LngLat, intervals = 99): Sample[] {
   const lat = a.lat * rad,
     end = b.lat * rad,
     delta = (b.lng - a.lng) * rad;
@@ -25,20 +26,20 @@ export function transect(a: gl.LngLat, b: gl.LngLat): Sample[] {
       Math.sin(lat) * Math.cos(end) * Math.cos(delta),
   );
   let last = a.lng;
-  return Array.from({ length: 100 }, (_, i) => {
-    const distance = (length * i) / 99;
+  return Array.from({ length: intervals + 1 }, (_, i) => {
+    const distance = (length * i) / intervals;
     const angle = distance / 6371008.8;
     const sinLat =
       Math.sin(lat) * Math.cos(angle) +
       Math.cos(lat) * Math.sin(angle) * Math.cos(bearing);
     const y =
-      i === 99
+      i === intervals
         ? b.lat
         : i === 0
           ? a.lat
           : Math.asin(Math.max(-1, Math.min(1, sinLat))) / rad;
     let x =
-      i === 99
+      i === intervals
         ? b.lng
         : a.lng +
           Math.atan2(
@@ -50,6 +51,35 @@ export function transect(a: gl.LngLat, b: gl.LngLat): Sample[] {
     last = x;
     return { point: new gl.LngLat(x, y), distance };
   });
+}
+
+export const maxWaypoints = 20;
+export function routeSamples(points: gl.LngLat[]): Sample[] | undefined {
+  if (points.length < 2 || points.length > maxWaypoints + 2) return;
+  const lengths = points.slice(1).map((p, i) => points[i].distanceTo(p));
+  if (lengths.some((d) => !Number.isFinite(d) || d < 1)) return;
+  if (points.length === 2) return transect(points[0], points[1]);
+
+  // Reserve one interval per leg, then split the longest remaining spacing.
+  const counts = lengths.map(() => 1);
+  for (let left = 99 - counts.length; left > 0; left--) {
+    const longest = lengths.reduce(
+      (best, d, i) => (d / counts[i] > lengths[best] / counts[best] ? i : best),
+      0,
+    );
+    counts[longest]++;
+  }
+  const path: Sample[] = [];
+  counts.forEach((count, i) => {
+    const previous = path.at(-1);
+    const leg = transect(previous?.point ?? points[0], points[i + 1], count);
+    for (const sample of leg.slice(i ? 1 : 0)) {
+      sample.distance += previous?.distance ?? 0;
+      sample.segment = i;
+      path.push(sample);
+    }
+  });
+  return path;
 }
 
 type Group = {

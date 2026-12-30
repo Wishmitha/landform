@@ -1,3 +1,4 @@
+import { editRoute, lineCoordinates } from "./waypoints";
 import { useEffect, useMemo, useRef, useState } from "react";
 import gl from "maplibre-gl";
 import { ArrowUpDown, ChartSpline, X } from "lucide-react";
@@ -57,19 +58,24 @@ function Chart({
     high = Math.max(max, baseline);
   const y = (h: number) =>
     high === low ? 50 - 90 * (h - low) : 95 - (90 * (h - low)) / (high - low);
+  const x = (i: number) => (99 * samples[i].distance) / total;
   const runs: string[][] = [];
   samples.forEach(({ elevation: h }, i) => {
     if (h == null) return;
     if (!i || samples[i - 1].elevation == null) runs.push([]);
-    runs.at(-1)!.push(i + "," + y(h));
+    runs.at(-1)!.push(x(i) + "," + y(h));
   });
   function track(e: React.PointerEvent<HTMLDivElement>) {
     const bounds = e.currentTarget.getBoundingClientRect();
-    setIndex(
-      Math.round(
-        99 * Math.max(0, Math.min(1, (e.clientX - bounds.left) / bounds.width)),
-      ),
-    );
+    const target = (total * (e.clientX - bounds.left)) / bounds.width;
+    let nearest = 0;
+    for (let i = 1; i < samples.length; i++)
+      if (
+        Math.abs(samples[i].distance - target) <
+        Math.abs(samples[nearest].distance - target)
+      )
+        nearest = i;
+    setIndex(nearest);
   }
   const reading =
     sample &&
@@ -189,8 +195,8 @@ function Chart({
           />
           {index != null && (
             <line
-              x1={index}
-              x2={index}
+              x1={x(index)}
+              x2={x(index)}
               y2={100}
               stroke="#a64829"
               strokeWidth={1.5}
@@ -213,14 +219,14 @@ function Chart({
               transform: "translateX(-" + (i / 99) * 100 + "%)",
             }}
           >
-            {distance(samples[i].distance, total)}
+            {distance((total * i) / 99, total)}
           </span>
         ))}
         {sample && index != null && (
           <output
             style={{
-              left: (index / 99) * 100 + "%",
-              transform: "translateX(-" + (index / 99) * 100 + "%)",
+              left: (x(index) / 99) * 100 + "%",
+              transform: "translateX(-" + (x(index) / 99) * 100 + "%)",
             }}
           >
             {reading}
@@ -235,20 +241,13 @@ function Chart({
           </div>
         )}
         100 samples · Water shown at 0 m · No bathymetry
+        <div className="route-hint">
+          Tap the line to add a waypoint · Drag to move
+        </div>
       </div>
     </>
   );
 }
-function lineCoordinates(path: Sample[]) {
-  return path.map(
-    ({ point }) =>
-      [point.lng, Math.max(-85.05112877, Math.min(85.05112877, point.lat))] as [
-        number,
-        number,
-      ],
-  );
-}
-
 function previewEndpoint(map: gl.Map, a: gl.LngLat) {
   const canvas = map.getCanvas();
   const id = "transect-preview";
@@ -316,11 +315,13 @@ function previewEndpoint(map: gl.Map, a: gl.LngLat) {
 }
 
 export function Profile({
+  insertWaypoint,
   map,
   line,
   close,
 }: {
   map: gl.Map;
+  insertWaypoint: React.RefObject<((e: gl.MapMouseEvent) => boolean) | null>;
   line: ProfileLine;
   close: () => void;
 }) {
@@ -350,7 +351,7 @@ export function Profile({
       setSamples(undefined);
       return;
     }
-    const controller = new AbortController();
+
     const end = marker(map, path[99].point, "B");
     const coordinates = lineCoordinates(path);
     map.addSource("transect", {
@@ -391,15 +392,34 @@ export function Profile({
         duration: 450,
       });
     }
-    sampleProfile(path, controller)
-      .then((result) => {
-        if (!controller.signal.aborted) setSamples(result);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSamples([]);
-      });
+    let controller: AbortController | undefined;
+    let timer: number | undefined;
+    function revise(route?: Sample[], delay = 200) {
+      window.clearTimeout(timer);
+      controller?.abort();
+      setSamples(undefined);
+      if (!route) return;
+      const request = new AbortController();
+      controller = request;
+      const load = () =>
+        sampleProfile(route, request)
+          .then((result) => {
+            if (!request.signal.aborted) setSamples(result);
+          })
+          .catch(() => {
+            if (!request.signal.aborted) setSamples([]);
+          });
+      if (delay) timer = window.setTimeout(load, delay);
+      else void load();
+    }
+    const editor = editRoute(map, path, revise);
+    insertWaypoint.current = editor.insert;
+    revise(path, 0);
     return () => {
-      controller.abort();
+      insertWaypoint.current = null;
+      editor.dispose();
+      window.clearTimeout(timer);
+      controller?.abort();
       end.remove();
       for (const id of ["transect-line", "transect-case"])
         if (map.getLayer(id)) map.removeLayer(id);
