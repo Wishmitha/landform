@@ -28,7 +28,7 @@ try {
       const length = controls
         .slice(1)
         .reduce((sum, b, i) => sum + controls[i].distanceTo(b), 0);
-      return [50, 100, 200, 500, 1000].every((n) => {
+      return [50, 100, 200, 500, 1000, 2000, 5000].every((n) => {
         const route = routeSamples(controls, n);
         const straight = routeSamples(direct, n);
         return (
@@ -54,6 +54,7 @@ try {
           JSON.stringify(routeSamples(direct)) ===
             JSON.stringify(transect(...direct)) &&
           !routeSamples(controls, 1001) &&
+          !routeSamples(controls, 5001) &&
           !routeSamples([controls[0], ...controls]) &&
           !routeSamples(Array.from({ length: 23 }, (_, i) => controls[i % 4]))
         );
@@ -135,7 +136,7 @@ try {
   );
   const island = await testPath("Sri Lanka", [80.74, 5.88], [80.74, 9.89]);
   assert(island.max > 1500 && island.water > 0);
-  await testPath("Long", [-90, 20], [100, 45], 1000);
+  await testPath("Long", [-90, 20], [100, 45], 5000);
   const missing = await p.evaluate(async () => {
     const { routeSamples, sampleProfile } = await import("/transect.ts");
     const Point = atlas.getCenter().constructor;
@@ -374,7 +375,7 @@ try {
     const original = await geometry();
     assert.equal(await counter.innerText(), "100 pts");
     const mode = await toggle.getAttribute("title");
-    for (const n of [50, 100, 200, 500, 1000]) {
+    for (const n of [50, 100, 200, 500, 1000, 2000, 5000]) {
       await (n === 50 ? down : up).click();
       assert.equal(
         await counter.innerText(),
@@ -390,21 +391,21 @@ try {
         n,
       );
       assert.equal(await down.isDisabled(), n === 50);
-      assert.equal(await up.isDisabled(), n === 1000);
+      assert.equal(await up.isDisabled(), n === 5000);
       assert.equal(await toggle.getAttribute("title"), mode);
       assert.deepEqual(await geometry(), original);
     }
     await graph.press("End");
-    assert.equal(await graph.getAttribute("aria-valuenow"), "999");
+    assert.equal(await graph.getAttribute("aria-valuenow"), "4999");
     const end = await elementCenter(
       p.locator(".profile-pin").filter({ hasText: "B" }),
     );
     const cursor = await elementCenter(p.locator(".profile-dot"));
     assert(Math.hypot(end[0] - cursor[0], end[1] - cursor[1]) < 2);
     await toggle.click();
-    assert.equal(await counter.innerText(), "1,000 pts");
+    assert.equal(await counter.innerText(), "5,000 pts");
     await toggle.click();
-    for (const n of [500, 200, 100]) {
+    for (const n of [2000, 1000, 500, 200, 100]) {
       await down.click();
       assert.equal(await graph.count(), 1);
       assert.equal(await graph.getAttribute("aria-valuemax"), String(n - 1));
@@ -500,9 +501,11 @@ try {
   await down.tap();
   await up.tap();
   await up.tap();
+  await up.tap();
+  await up.tap();
   await graph.waitFor({ timeout: 20000 });
-  assert.equal(await graph.getAttribute("aria-valuemax"), "999");
-  assert.equal(await counter.innerText(), "1,000 pts");
+  assert.equal(await graph.getAttribute("aria-valuemax"), "4999");
+  assert.equal(await counter.innerText(), "5,000 pts");
   assert.deepEqual(await ticks(), ["0 m"]);
   await graph.tap();
   await p.waitForTimeout(500);
@@ -566,7 +569,7 @@ try {
   await finger("touchMove", ty - 60);
   await finger("touchEnd");
   await graph.waitFor({ timeout: 20000 });
-  assert.equal(await graph.getAttribute("aria-valuemax"), "999");
+  assert.equal(await graph.getAttribute("aria-valuemax"), "4999");
   assert(Math.abs((await elementCenter(handles.first()))[1] - ty + 60) < 2);
   assert.deepEqual(await ticks(), ["0 m"]);
   assert.equal(await p.locator(".point-popup").count(), 0);

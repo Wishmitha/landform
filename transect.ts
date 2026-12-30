@@ -4,7 +4,7 @@ import { elevationTile } from "./atlas";
 import { contains } from "./boundaries";
 import { atlasTile, km } from "./nearby";
 
-export const resolutions = [50, 100, 200, 500, 1000];
+export const resolutions = [50, 100, 200, 500, 1000, 2000, 5000];
 export const defaultResolution = 100;
 const rad = Math.PI / 180;
 export type Sample = {
