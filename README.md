@@ -163,3 +163,13 @@ The offline script resolves English titles and redirects in batches, checks rive
 At runtime a Wikidata ID takes priority. Otherwise a unique matching name and a segment within 3.5 km of the generalized course are required. The map and panel use the same MapLibre distance expression. Coverage can vary along a river where source names change, geometry is missing or the generalized line diverges. No visible segment is used to calculate the displayed length. Panning and zooming make no river enrichment requests.
 
 To rebuild, use Python 3.10+ with Shapely 2 and curl, then run `python3 scripts/rivers.py` from the repository root. Responses are cached under the ignored `.boundary-cache/features/` directory. Only the river GeoJSON and `river-*.json` responses belong to this step. Run `python3 scripts/test_rivers.py` for offline measurement checks and `node scripts/test-rivers.mjs` with Vite running for map and panel agreement.
+
+### Elevation profiles
+
+Click or tap a map point and choose **Elevation profile**, then select the other endpoint. Hover, drag, tap or use the arrow keys on the graph to locate a sample on the map. Escape cancels or clears the profile.
+
+The line and chart use the same 100 evenly spaced great-circle samples, including both endpoints. Minima and maxima describe those samples only. The profile checks OpenFreeMap water polygons first and shows mapped water at 0 m by convention, including high lakes. There is no bathymetry. Negative land elevations come directly from the same Mapterhorn DEM as point inspection.
+
+Each stage uses up to four concurrent tile reads and the finest zoom fitting a 24-tile budget (up to z14 for water and z12 for terrain). Long profiles use coarser tiles and can miss small islands, lakes and narrow peaks. Failed tiles and samples beyond Web Mercator coverage leave gaps. The map line is clipped to the projection's latitude range.
+
+With Vite running at localhost:5173 and Chrome installed, run `node scripts/test-profile.mjs` for live tile, missing-data, desktop and touch checks.

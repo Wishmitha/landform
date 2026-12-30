@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ChartSpline, ExternalLink } from "lucide-react";
 import gl from "maplibre-gl";
 import { inspect } from "./atlas";
 import { hierarchy } from "./coverage";
@@ -53,11 +53,13 @@ export function PointPanel({
   point,
   feature,
   water,
+  onProfile,
 }: {
   map: gl.Map;
   point: gl.LngLat;
   feature?: Selection;
   water: boolean;
+  onProfile: () => void;
 }) {
   const [f, setFeature] = useState(feature);
   const { lng: x, lat: y } = point;
@@ -291,6 +293,14 @@ export function PointPanel({
           : area === null
             ? "Checking regions…"
             : "Administrative data unavailable")}
+      <button
+        className="start-profile"
+        title="Start elevation profile here"
+        onClick={onProfile}
+      >
+        <ChartSpline size={15} aria-hidden="true" />
+        Elevation profile
+      </button>
       <h4>Nearby places · within {radiusKm} km</h4>
       {places ? (
         <>

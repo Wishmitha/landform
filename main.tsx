@@ -1,3 +1,4 @@
+import { Profile, type ProfileLine } from "./ElevationProfile";
 import { Locate } from "./Locate";
 import { connectLakes } from "./lakes";
 import { PointPanel } from "./PointPanel";
@@ -25,6 +26,12 @@ import { SearchBox } from "./SearchBox";
 import { scaleWidth } from "./search";
 function App() {
   const map = useRef<gl.Map | null>(null);
+  const [profile, setProfile] = useState<ProfileLine>();
+  const pendingStart = useRef<gl.LngLat | null>(null);
+  const clearProfile = React.useCallback(() => {
+    pendingStart.current = null;
+    setProfile(undefined);
+  }, []);
   const [panel, open] = useState("");
   const [status, report] = useState("Loading atlas…");
   const [boundaryStatus, notify] = useState("");
@@ -98,6 +105,12 @@ function App() {
       m.on("click", (e) => {
         open("");
         active?.remove();
+        if (pendingStart.current) {
+          const a = pendingStart.current;
+          pendingStart.current = null;
+          setProfile({ a, b: e.lngLat.wrap() });
+          return;
+        }
         const node = document.createElement("div");
         const root = createRoot(node);
         const { clientHeight: h, clientWidth: w } = m.getContainer();
@@ -160,6 +173,12 @@ function App() {
         });
         root.render(
           <PointPanel
+            onProfile={() => {
+              const a = e.lngLat.wrap();
+              pendingStart.current = a;
+              setProfile({ a });
+              popup.remove();
+            }}
             map={m}
             point={e.lngLat.wrap()}
             water={
@@ -241,6 +260,9 @@ function App() {
         )}
       </header>
       <main id="map" />
+      {profile && map.current && (
+        <Profile map={map.current} line={profile} close={clearProfile} />
+      )}
       {(status || boundaryStatus) && (
         <button
           className="status"
