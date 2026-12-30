@@ -1,0 +1,326 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import gl from "maplibre-gl";
+import { ChartSpline, X } from "lucide-react";
+import { sampleProfile, transect, type Sample } from "./transect";
+
+export type ProfileLine = { a: gl.LngLat; b?: gl.LngLat };
+function marker(map: gl.Map, point: gl.LngLat, label = "") {
+  const el = document.createElement("div");
+  el.className = label ? "profile-pin" : "profile-dot";
+  el.textContent = label;
+  return new gl.Marker({ element: el, subpixelPositioning: true })
+    .setLngLat(point)
+    .addTo(map);
+}
+function distance(m: number, total: number) {
+  return total < 1000
+    ? Number(m.toFixed(total < 10 ? 2 : 1)) + " m"
+    : Number((m / 1000).toFixed(total < 10000 ? 2 : 1)) + " km";
+}
+function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
+  const [index, setIndex] = useState<number | null>(null);
+  const dot = useRef<gl.Marker | null>(null);
+  const sample = index === null ? null : samples[index];
+  useEffect(() => {
+    if (sample) {
+      dot.current ??= marker(map, sample.point);
+      dot.current.setLngLat(sample.point);
+    } else {
+      dot.current?.remove();
+      dot.current = null;
+    }
+  }, [map, sample]);
+  useEffect(
+    () => () => {
+      dot.current?.remove();
+    },
+    [],
+  );
+  const total = samples[99].distance;
+  const values = samples.flatMap((s) => s.elevation ?? []);
+  if (!values.length)
+    return <div role="status">Elevation unavailable for this path.</div>;
+  const min = Math.min(...values),
+    max = Math.max(...values);
+  const low = Math.min(min, 0),
+    high = Math.max(max, 0);
+  const y = (h: number) =>
+    high === low ? 50 : 95 - (90 * (h - low)) / (high - low);
+  const runs: string[][] = [];
+  samples.forEach(({ elevation: h }, i) => {
+    if (h == null) return;
+    if (!i || samples[i - 1].elevation == null) runs.push([]);
+    runs.at(-1)!.push(i + "," + y(h));
+  });
+  function track(e: React.PointerEvent<HTMLDivElement>) {
+    const bounds = e.currentTarget.getBoundingClientRect();
+    setIndex(
+      Math.round(
+        99 * Math.max(0, Math.min(1, (e.clientX - bounds.left) / bounds.width)),
+      ),
+    );
+  }
+  const reading =
+    sample &&
+    distance(sample.distance, total) +
+      " · " +
+      (sample.elevation == null
+        ? "Unavailable"
+        : sample.elevation + " m" + (sample.water ? " (water)" : ""));
+  return (
+    <>
+      <div className="profile-stats">
+        <b>{distance(total, total)}</b>
+        <span>
+          Sampled min {min} m · max {max} m
+        </span>
+        {values.length < 100 && (
+          <b role="status">{100 - values.length} missing</b>
+        )}
+      </div>
+      <div
+        className="profile-plot"
+        role="slider"
+        tabIndex={0}
+        aria-label="Distance along elevation profile"
+        aria-valuemin={0}
+        aria-valuemax={99}
+        aria-valuenow={index ?? 0}
+        aria-valuetext={reading ?? "Start"}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          track(e);
+        }}
+        onPointerMove={track}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setIndex(null);
+        }}
+        onBlur={() => setIndex(null)}
+        onKeyDown={(e) => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
+            return;
+          e.preventDefault();
+          setIndex(
+            e.key === "Home"
+              ? 0
+              : e.key === "End"
+                ? 99
+                : Math.max(
+                    0,
+                    Math.min(
+                      99,
+                      (index ?? 0) + (e.key === "ArrowLeft" ? -1 : 1),
+                    ),
+                  ),
+          );
+        }}
+      >
+        <svg viewBox="0 0 99 100" preserveAspectRatio="none" aria-hidden="true">
+          {[0, 33, 66, 99].map((i) => (
+            <line key={i} x1={i} x2={i} y2={100} stroke="#d6ddd2" />
+          ))}
+          {runs.map((points, i) => {
+            const start = points[0].split(",")[0],
+              end = points.at(-1)!.split(",")[0];
+            return (
+              <g key={i}>
+                <polygon
+                  points={
+                    start + ",100 " + points.join(" ") + " " + end + ",100"
+                  }
+                  fill="#92b28d"
+                  opacity=".42"
+                />
+                <polyline
+                  points={
+                    points.length === 1
+                      ? points[0] + " " + points[0]
+                      : points.join(" ")
+                  }
+                  stroke="#285f4a"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  strokeWidth={2}
+                  fill="none"
+                />
+              </g>
+            );
+          })}
+          <line
+            y1={y(0)}
+            y2={y(0)}
+            x2={99}
+            stroke="#397a9b"
+            strokeDasharray="4 4"
+          />
+          {index != null && (
+            <line
+              x1={index}
+              x2={index}
+              y2={100}
+              stroke="#a64829"
+              strokeWidth={1.5}
+            />
+          )}
+        </svg>
+        {[...new Set([high, 0, low])].map((v) =>
+          v !== 0 && Math.abs(y(v) - y(0)) < 18 ? null : (
+            <span className="profile-y" key={v} style={{ top: y(v) + "%" }}>
+              {v} m
+            </span>
+          ),
+        )}
+        {[0, 33, 66, 99].map((i) => (
+          <span
+            key={i}
+            className="profile-x"
+            style={{
+              left: (i / 99) * 100 + "%",
+              transform: "translateX(-" + (i / 99) * 100 + "%)",
+            }}
+          >
+            {distance(samples[i].distance, total)}
+          </span>
+        ))}
+        {sample && index != null && (
+          <output
+            style={{
+              left: (index / 99) * 100 + "%",
+              transform: "translateX(-" + (index / 99) * 100 + "%)",
+            }}
+          >
+            {reading}
+          </output>
+        )}
+      </div>
+      <div className="profile-note">
+        100 samples · Water shown at 0 m · No bathymetry
+      </div>
+    </>
+  );
+}
+export function Profile({
+  map,
+  line,
+  close,
+}: {
+  map: gl.Map;
+  line: ProfileLine;
+  close: () => void;
+}) {
+  const { a, b } = line;
+  const path = useMemo(() => (b ? transect(a, b) : null), [a, b]);
+  const [samples, setSamples] = useState<Sample[]>();
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", key);
+    const start = marker(map, a, "A");
+    const canvas = map.getCanvas();
+    if (!b) canvas.classList.add("choosing-end");
+    return () => {
+      window.removeEventListener("keydown", key);
+      canvas.classList.remove("choosing-end");
+      start.remove();
+    };
+  }, [a, b, map, close]);
+  useEffect(() => {
+    if (!path) {
+      setSamples(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const end = marker(map, path[99].point, "B");
+    const coordinates = path.map(
+      ({ point }) =>
+        [
+          point.lng,
+          Math.max(-85.05112877, Math.min(85.05112877, point.lat)),
+        ] as [number, number],
+    );
+    map.addSource("transect", {
+      type: "geojson",
+      tolerance: 0,
+      data: {
+        type: "Feature",
+        geometry: { type: "LineString", coordinates },
+        properties: {},
+      },
+    });
+    map.addLayer({
+      id: "transect-case",
+      type: "line",
+      source: "transect",
+      paint: { "line-color": "#fffdf3", "line-width": 5 },
+    });
+    map.addLayer({
+      id: "transect-line",
+      type: "line",
+      source: "transect",
+      paint: { "line-color": "#984428", "line-width": 2.5 },
+    });
+    map.resize();
+    const bounds = new gl.LngLatBounds();
+    const { clientWidth: w, clientHeight: h } = map.getContainer();
+    if (
+      coordinates.some((c) => {
+        const p = map.project(c);
+        return p.x < 25 || p.y < 25 || p.x > w - 25 || p.y > h - 25;
+      })
+    ) {
+      coordinates.forEach((c) => bounds.extend(c));
+      map.fitBounds(bounds, {
+        padding: Math.min(40, h / 5, w / 5),
+        bearing: map.getBearing(),
+        maxZoom: map.getZoom(),
+        duration: 450,
+      });
+    }
+    sampleProfile(path, controller)
+      .then((result) => {
+        if (!controller.signal.aborted) setSamples(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSamples([]);
+      });
+    return () => {
+      controller.abort();
+      end.remove();
+      for (const id of ["transect-line", "transect-case"])
+        if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource("transect")) map.removeSource("transect");
+    };
+  }, [map, path]);
+  if (!b)
+    return (
+      <div className="profile-prompt">
+        <span role="status">Select an end point</span>
+        <button onClick={close}>Cancel</button>
+      </div>
+    );
+  return (
+    <div className="profile-chart" role="region" aria-label="Elevation profile">
+      <div className="profile-heading">
+        <ChartSpline size={18} />
+        Elevation profile
+        <button
+          aria-label="Clear elevation profile"
+          title="Clear elevation profile"
+          onClick={close}
+        >
+          <X size={18} />
+        </button>
+      </div>
+      {samples === undefined ? (
+        <div className="wiki-check" role="status">
+          Sampling terrain…
+        </div>
+      ) : samples.length ? (
+        <Chart map={map} samples={samples} />
+      ) : (
+        <span role="status">Elevation unavailable</span>
+      )}
+    </div>
+  );
+}

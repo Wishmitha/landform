@@ -30,19 +30,25 @@ const dem = new contour.DemSource({
   sparse: true,
 });
 dem.setupMaplibre(gl);
+export async function elevationTile(
+  z: number,
+  x: number,
+  y: number,
+  controller?: AbortController,
+) {
+  const { data, width, height } = await dem.getDemTile(z, x, y, controller);
+  return (u: number, v: number) => {
+    const h = data[Math.floor(v * height) * width + Math.floor(u * width)];
+    if (!Number.isFinite(h)) throw Error("Missing elevation");
+    return Math.round(h);
+  };
+}
 export async function inspect(point: gl.LngLat) {
   const { x, y } = gl.MercatorCoordinate.fromLngLat(point);
   const X = x * 4096,
     Y = y * 4096;
-  const { data, width, height } = await dem.getDemTile(
-    12,
-    Math.floor(X),
-    Math.floor(Y),
-  );
-  const h =
-    data[Math.floor((Y % 1) * height) * width + Math.floor((X % 1) * width)];
-  if (!Number.isFinite(h)) throw Error();
-  return Math.round(h);
+  const read = await elevationTile(12, Math.floor(X), Math.floor(Y));
+  return read(X % 1, Y % 1);
 }
 const font = ["Noto Sans Regular"];
 function label(
