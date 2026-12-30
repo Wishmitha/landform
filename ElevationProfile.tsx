@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import gl from "maplibre-gl";
 import { ChartSpline, X } from "lucide-react";
+import { colors, heights } from "./atlas";
 import { sampleProfile, transect, type Sample } from "./transect";
 
 export type ProfileLine = { a: gl.LngLat; b?: gl.LngLat };
@@ -116,6 +117,26 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
         }}
       >
         <svg viewBox="0 0 99 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            {/* Anchor the full relief ramp to metres across all visible runs. */}
+            <linearGradient
+              id="profile-relief"
+              gradientUnits="userSpaceOnUse"
+              x1={0}
+              x2={0}
+              y1={y(heights[0])}
+              y2={y(heights.at(-1)!)}
+              colorInterpolation="sRGB"
+            >
+              {heights.map((h, i) => (
+                <stop
+                  key={h}
+                  offset={(h - heights[0]) / (heights.at(-1)! - heights[0])}
+                  stopColor={colors[i]}
+                />
+              ))}
+            </linearGradient>
+          </defs>
           {[0, 33, 66, 99].map((i) => (
             <line key={i} x1={i} x2={i} y2={100} stroke="#d6ddd2" />
           ))}
@@ -128,8 +149,11 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
                   points={
                     start + ",100 " + points.join(" ") + " " + end + ",100"
                   }
-                  fill="#92b28d"
-                  opacity=".42"
+                  fill={
+                    high === low
+                      ? colors[heights.indexOf(0)]
+                      : "url(#profile-relief)"
+                  }
                 />
                 <polyline
                   points={
@@ -137,7 +161,7 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
                       ? points[0] + " " + points[0]
                       : points.join(" ")
                   }
-                  stroke="#285f4a"
+                  stroke="#173e38"
                   strokeLinejoin="round"
                   strokeLinecap="round"
                   strokeWidth={2}
