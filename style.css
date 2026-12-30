@@ -687,6 +687,13 @@ footer span {
 .profile-heading button {
   margin-left: auto;
 }
+.profile-heading button + button {
+  margin-left: 0;
+}
+.profile-heading button[aria-pressed="true"] {
+  background: #173e38;
+  color: white;
+}
 .profile-stats {
   flex-wrap: wrap;
   gap: 3px 12px;
@@ -755,6 +762,9 @@ footer span {
     position: absolute;
     top: 8px;
     right: 68px;
+  }
+  .profile-chart:has([aria-pressed]) .profile-stats {
+    right: 110px;
   }
   .profile-plot {
     margin-top: 3px;

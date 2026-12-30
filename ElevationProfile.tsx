@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import gl from "maplibre-gl";
-import { ChartSpline, X } from "lucide-react";
+import { ArrowUpDown, ChartSpline, X } from "lucide-react";
 import { colors, heights } from "./atlas";
 import { sampleProfile, transect, type Sample } from "./transect";
 
@@ -18,7 +18,15 @@ function distance(m: number, total: number) {
     ? Number(m.toFixed(total < 10 ? 2 : 1)) + " m"
     : Number((m / 1000).toFixed(total < 10000 ? 2 : 1)) + " km";
 }
-function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
+function Chart({
+  samples,
+  map,
+  relative,
+}: {
+  samples: Sample[];
+  map: gl.Map;
+  relative: boolean;
+}) {
   const [index, setIndex] = useState<number | null>(null);
   const dot = useRef<gl.Marker | null>(null);
   const sample = index === null ? null : samples[index];
@@ -43,10 +51,12 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
     return <div role="status">Elevation unavailable for this path.</div>;
   const min = Math.min(...values),
     max = Math.max(...values);
-  const low = Math.min(min, 0),
-    high = Math.max(max, 0);
+  // Project absolute heights (including palette stops) through the same scale.
+  const baseline = relative ? min : 0;
+  const low = Math.min(min, baseline),
+    high = Math.max(max, baseline);
   const y = (h: number) =>
-    high === low ? 50 : 95 - (90 * (h - low)) / (high - low);
+    high === low ? 50 - 90 * (h - low) : 95 - (90 * (h - low)) / (high - low);
   const runs: string[][] = [];
   samples.forEach(({ elevation: h }, i) => {
     if (h == null) return;
@@ -150,7 +160,7 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
                     start + ",100 " + points.join(" ") + " " + end + ",100"
                   }
                   fill={
-                    high === low
+                    high === low && low === 0
                       ? colors[heights.indexOf(0)]
                       : "url(#profile-relief)"
                   }
@@ -171,10 +181,10 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
             );
           })}
           <line
-            y1={y(0)}
-            y2={y(0)}
+            y1={y(baseline)}
+            y2={y(baseline)}
             x2={99}
-            stroke="#397a9b"
+            stroke={relative ? "#556853" : "#397a9b"}
             strokeDasharray="4 4"
           />
           {index != null && (
@@ -187,10 +197,10 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
             />
           )}
         </svg>
-        {[...new Set([high, 0, low])].map((v) =>
-          v !== 0 && Math.abs(y(v) - y(0)) < 18 ? null : (
+        {[...new Set([high, baseline, low])].map((v) =>
+          v !== baseline && Math.abs(y(v) - y(baseline)) < 18 ? null : (
             <span className="profile-y" key={v} style={{ top: y(v) + "%" }}>
-              {v} m
+              {v - baseline} m
             </span>
           ),
         )}
@@ -218,6 +228,12 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
         )}
       </div>
       <div className="profile-note">
+        {relative && (
+          <div>
+            Relative elevation (m) · 0 m relative ={" "}
+            {min.toLocaleString("en-US")} m actual
+          </div>
+        )}
         100 samples · Water shown at 0 m · No bathymetry
       </div>
     </>
@@ -310,6 +326,7 @@ export function Profile({
 }) {
   const { a, b } = line;
   const path = useMemo(() => (b ? transect(a, b) : null), [a, b]);
+  const [relative, setRelative] = useState(false);
   const [samples, setSamples] = useState<Sample[]>();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -329,6 +346,7 @@ export function Profile({
   }, [a, b, map, close]);
   useEffect(() => {
     if (!path) {
+      setRelative(false);
       setSamples(undefined);
       return;
     }
@@ -400,6 +418,16 @@ export function Profile({
       <div className="profile-heading">
         <ChartSpline size={18} />
         Elevation profile
+        {samples?.some((s) => s.elevation != null) && (
+          <button
+            aria-label="Relative elevation"
+            aria-pressed={relative}
+            title="Relative elevation — focus on elevation differences"
+            onClick={() => setRelative((value) => !value)}
+          >
+            <ArrowUpDown size={17} />
+          </button>
+        )}
         <button
           aria-label="Clear elevation profile"
           title="Clear elevation profile"
@@ -413,7 +441,7 @@ export function Profile({
           Sampling terrain…
         </div>
       ) : samples.length ? (
-        <Chart map={map} samples={samples} />
+        <Chart map={map} samples={samples} relative={relative} />
       ) : (
         <span role="status">Elevation unavailable</span>
       )}

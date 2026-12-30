@@ -211,6 +211,41 @@ try {
   await click([80.84, 7.89]);
   await clear();
   assert(!(await p.evaluate(() => !!atlas.getSource("transect"))));
+  const toggle = p.getByRole("button", { name: "Relative elevation" });
+  const ticks = () => p.locator(".profile-y").allTextContents();
+  for (const [center, a, b, zoom] of [
+    [[86.9275, 27.987], [86.91, 27.987], [86.945, 27.987], 13],
+    [[-116.8315, 36.23], [-116.828, 36.23], [-116.835, 36.23], 15],
+  ]) {
+    await go(center, zoom);
+    await start(a);
+    await click(b);
+    await graph.waitFor({ timeout: 20000 });
+    assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+    const stats = await p.locator(".profile-stats").innerText();
+    const [, min, max] = stats
+      .match(/min (-?\d+) m · max (-?\d+) m/i)
+      .map(Number);
+    assert(center[0] > 0 ? min > 6000 && max > min : min < 0 && min === max);
+    const original = await ticks();
+    await graph.hover();
+    const reading = await graph.locator("output").innerText();
+    await toggle.click();
+    assert.deepEqual(await ticks(), [...new Set([max - min + " m", "0 m"])]);
+    assert(
+      (await p.locator(".profile-note").innerText()).includes(
+        "0 m relative = " + min.toLocaleString("en-US") + " m actual",
+      ),
+    );
+    assert.equal(await p.locator(".profile-stats").innerText(), stats);
+    await graph.hover();
+    assert.equal(await graph.locator("output").innerText(), reading);
+    await p.screenshot({ path: "/tmp/relative-" + zoom + ".png" });
+    await toggle.click();
+    assert.deepEqual(await ticks(), original);
+    await toggle.click();
+    await clear();
+  }
   await go([180, -5], 9);
   await start([179.8, -5]);
   const crossing = await preview(800, 350);
@@ -225,6 +260,9 @@ try {
   await gone();
   await click([180.2, -5], true);
   await graph.waitFor({ timeout: 20000 });
+  assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+  await toggle.tap();
+  assert.deepEqual(await ticks(), ["0 m"]);
   await graph.tap();
   await p.waitForTimeout(500);
   await p.screenshot({ path: "/tmp/lf-profile-mobile.png" });
