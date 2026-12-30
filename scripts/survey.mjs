@@ -1,3 +1,4 @@
+import policy from "../config/administrative-regions.json" with { type: "json" };
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
 
@@ -6,7 +7,8 @@ console.log(
   j.tiles,
   j.vector_layers.find((l) => l.id === "boundary"),
 );
-for (const iso of ["LKA", "GBR", "USA"]) {
+for (const { iso, prepare } of policy.countries ?? []) {
+  if (!prepare) continue;
   for (let a = 0; a <= 5; a++) {
     let r = await fetch(
       "https://www.geoboundaries.org/api/current/gbOpen/" +

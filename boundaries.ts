@@ -1,3 +1,4 @@
+import { policy } from "./administrative";
 import type {
   Map as Atlas,
   LayerSpecification,
@@ -15,71 +16,26 @@ export const lineKey = [
   { label: "Local", color: "#585653", width: 1.2, dash: [0.55, 3] },
   { label: "Disputed", color: "#86505a", width: 1.8, dash: [6, 2, 1, 2] },
 ];
-const defaults = [
-  { levels: [2], start: 3, rank: 0 },
-  { levels: [3, 4], start: 5, rank: 1 },
-  { levels: [5, 6], start: 9, rank: 2 },
-  { levels: [7, 8], start: 10, rank: 3 },
-  { levels: [9, 10, 11], start: 12, rank: 3 },
-];
-export const regions: Record<
-  string,
-  { country: string; units: string[]; zoom: number[]; osm: number[] }
-> = {
-  LKA: {
-    country: "Sri Lanka",
-    units: [
-      "Province",
-      "District",
-      "Divisional Secretariat",
-      "Grama Niladhari",
-    ],
-    zoom: [5, 9, 10, 12],
-    osm: [4, 5],
-  },
-  GBR: {
-    country: "United Kingdom",
-    units: ["Country", "Local authority"],
-    zoom: [5, 9],
-    osm: [4, 6],
-  },
-  USA: {
-    country: "United States",
-    units: ["State or territory", "County equivalent"],
-    zoom: [5, 9],
-    osm: [4, 6],
-  },
-};
-// Limit the local replacement to the island, keeping southern India in OSM.
-const island: Polygon = {
-  type: "Polygon",
-  coordinates: [
-    [
-      [79.32, 5.7],
-      [82.1, 5.7],
-      [82.1, 10.05],
-      [79.85, 10.05],
-      [79.42, 9.23],
-      [79.32, 8.9],
-      [79.32, 5.7],
-    ],
-  ],
-};
-// Generate the native style filters from the same country policy used for
-// adjacency. Mainland UK and US have the default priorities for 4 and 6.
-// Where a country replaces local OSM linework, the scope is explicit.
-const tiers = defaults.map((tier) => {
-  const standard = tier.levels;
-  const local =
-    tier.rank === 0 ? [2] : regions.LKA.osm.slice(tier.rank - 1, tier.rank);
-  const matches = (values: number[]): ExpressionSpecification =>
-    values.length
-      ? ["in", ["get", "admin_level"], ["literal", values]]
-      : ["==", 1, 0];
-  const filter: ExpressionSpecification =
-    tier.rank === 0
-      ? matches(standard)
-      : ["case", ["within", island], matches(local), matches(standard)];
+const { replacements, regionalZoom, areaZoom, lineLead } = policy;
+const matches = (values: number[]): ExpressionSpecification =>
+  values.length
+    ? ["in", ["get", "admin_level"], ["literal", values]]
+    : ["==", 1, 0];
+
+// The first matching scope wins. National boundaries always use global rules.
+const tiers = policy.tiers.map((tier) => {
+  let filter = matches(tier.levels);
+  if (tier.rank) {
+    for (const { ring, osm } of [...replacements].reverse()) {
+      const scope: Polygon = { type: "Polygon", coordinates: [ring] };
+      filter = [
+        "case",
+        ["within", scope],
+        matches(osm.slice(tier.rank - 1, tier.rank)),
+        filter,
+      ];
+    }
+  }
   return { ...tier, filter };
 });
 function fade(start: number, max: number): ExpressionSpecification {
@@ -135,8 +91,15 @@ export const borders: LayerSpecification[] = tiers.flatMap(
       }),
     ),
 );
-for (const level of [3, 4]) {
-  const start = regions.LKA.zoom[level - 1] - 0.25;
+const localLevels = [...new Set(replacements.flatMap((r) => r.levels))];
+const lineStart = (level: number) =>
+  Math.min(
+    ...replacements
+      .filter((r) => r.levels.includes(level))
+      .map((r) => regionalZoom(r.iso, level) - lineLead),
+  );
+for (const level of localLevels) {
+  const start = lineStart(level);
   borders.push({
     id: "local-" + level,
     type: "line",
@@ -169,7 +132,7 @@ export const names: LayerSpecification[] = [4, 3, 2, 1].map(
       "text-color": ink,
       "text-halo-width": 1.3,
       "text-halo-color": "rgba(255,253,235,.85)",
-      "text-opacity": fade([0, 5, 9, 10, 12][level], 0.9),
+      "text-opacity": fade(areaZoom[level - 1], 0.9),
     },
   }),
 );
@@ -232,10 +195,14 @@ export async function select(
   return manifest.filter(
     ([key, type, x, y, X, Y]) =>
       type === kind &&
+      (kind !== "line" ||
+        replacements.some(
+          (r) => r.iso === key.slice(0, 3) && r.levels.includes(+key[3]),
+        )) &&
       (kind === "polygon" ||
         z >=
-          regions[key.slice(0, 3)].zoom[+key[3] - 1] -
-            (kind === "line" ? 0.25 : 0)) &&
+          regionalZoom(key.slice(0, 3), +key[3]) -
+            (kind === "line" ? lineLead : 0)) &&
       y <= n &&
       Y >= s &&
       Math.ceil((w - X) / 360) <= Math.floor((e - x) / 360),
@@ -257,8 +224,10 @@ export function connectBoundaries(m: Atlas, notice: (s: string) => void) {
           const lines = kind === "line";
           const source = lines ? "divisions" : "divisionNames";
           const active = lines
-            ? enabled("local-3") && z >= 9.75
-            : enabled("division-name-1") && z >= 5;
+            ? localLevels.some(
+                (level) => enabled("local-" + level) && z >= lineStart(level),
+              )
+            : enabled("division-name-1") && z >= areaZoom[0];
           const entries = active
             ? await select(
                 kind,
@@ -281,7 +250,7 @@ export function connectBoundaries(m: Atlas, notice: (s: string) => void) {
                 return [
                   {
                     type: "Feature",
-                    properties: { level },
+                    properties: { level, iso: key.slice(0, 3) },
                     geometry: { type: "MultiLineString", coordinates },
                   } as Feature,
                 ];
@@ -328,7 +297,7 @@ function inRing(x: number, y: number, ring: Position[]) {
   return inside;
 }
 export function displayName(name: string) {
-  return name === "Galle4Gravets" ? "Galle Four Gravets" : name;
+  return policy.aliases.get(name) ?? name;
 }
 export type Part = [string, Polygon, string];
 export function contains(g: Polygon, lng: number, lat: number) {

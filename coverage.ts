@@ -1,15 +1,9 @@
+import { policy } from "./administrative";
 import type { Map as Atlas, MapGeoJSONFeature } from "maplibre-gl";
 import type { Position } from "geojson";
 import { feature, neighbors } from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
-import {
-  contains,
-  displayName,
-  read,
-  select,
-  regions,
-  type Part,
-} from "./boundaries";
+import { contains, displayName, read, select, type Part } from "./boundaries";
 
 type Bounds = [number, number, number, number];
 type Catalogue = {
@@ -55,18 +49,7 @@ async function world() {
 
 // OSM levels are priorities. Only try owner datasets with corresponding
 // administrative depth. Region overrides take precedence over defaults.
-const priorities: Record<number, number[]> = {
-  3: [1],
-  4: [1],
-  5: [2, 1],
-  6: [2],
-  7: [3],
-  8: [3, 4],
-  9: [4],
-  10: [4, 5],
-  11: [5],
-};
-const thresholds = [7, 7, 9, 11, 13, 14];
+const { regions, sideZoom: thresholds, candidates } = policy;
 export async function plan(m: Atlas, features: MapGeoJSONFeature[], d: Trace) {
   const b = m.getBounds(),
     z = m.getZoom();
@@ -143,7 +126,7 @@ export async function plan(m: Atlas, features: MapGeoJSONFeature[], d: Trace) {
       }
     };
     if (f.source === "divisions") {
-      add(p.level, ["LKA" + p.level]);
+      add(p.level, [p.iso + p.level]);
       continue;
     }
     if (p.admin_level === 2) {
@@ -171,16 +154,12 @@ export async function plan(m: Atlas, features: MapGeoJSONFeature[], d: Trace) {
       continue;
     }
     for (const iso of isos) {
-      const config = regions[iso];
-      const primary = config
-        ? config.osm.indexOf(p.admin_level) + 1
-        : undefined;
-      const ranks = primary ? [primary] : (priorities[p.admin_level] ?? []);
+      const { primary, ranks } = candidates(iso, p.admin_level);
       if (!ranks.length) reject(d, "unmapped administrative priority");
       // A first-order border may also divide two second-order units.
       // Keep the prominent pair first, then validate the child pair independently.
       const eligible = new Set(ranks);
-      if (ranks[0] === 1 && z >= 9) eligible.add(2);
+      if (ranks[0] === 1 && z >= thresholds[2]) eligible.add(2);
       // Some two-tier datasets end at municipalities. Only consider that
       // layer on local lines if its declared type matches and no ADM3 exists.
       const unit = catalog.metadata[iso + 2]?.[0]?.trim();
@@ -320,7 +299,7 @@ export async function hierarchy(
       prev = catalog.metadata[iso + (level - 1)];
     if (meta?.[0] && meta[0] === prev?.[0] && meta[2] === prev[2]) continue;
     // The global catalogue omits levels packaged in the original regional index.
-    if (meta?.[0] && !prev && regional?.units[level - 2]) {
+    if (meta?.[0] && !prev && regional?.units?.[level - 2]) {
       const sources = await (regionalSources ??= fetch("/admin/sources.json")
         .then((r) => r.json() as Promise<RegionalMetadata[]>)
         .catch(() => {
@@ -349,7 +328,7 @@ export async function hierarchy(
     if (!paths.length) continue;
     const unit = await owners(paths).catch(() => undefined);
     if (!unit || /^(unknown|null|nan|not available)$/i.test(unit)) continue;
-    const label = regional?.units[level - 1] || meta?.[0]?.trim();
+    const label = regional?.units?.[level - 1] || meta?.[0]?.trim();
     const type =
       label &&
       label.length < 36 &&

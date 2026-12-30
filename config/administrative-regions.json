@@ -1,0 +1,48 @@
+{
+  "tiers": [
+    { "levels": [2], "start": 3, "rank": 0 },
+    { "levels": [3, 4], "start": 5, "rank": 1 },
+    { "levels": [5, 6], "start": 9, "rank": 2 },
+    { "levels": [7, 8], "start": 10, "rank": 3 },
+    { "levels": [9, 10, 11], "start": 12, "rank": 3 }
+  ],
+  "priorities": {
+    "3": [1], "4": [1], "5": [2, 1], "6": [2], "7": [3],
+    "8": [3, 4], "9": [4], "10": [4, 5], "11": [5]
+  },
+  "sideZoom": [7, 7, 9, 11, 13, 14],
+  "areaZoom": [5, 9, 10, 12],
+  "lineLead": 0.25,
+  "countries": [
+    {
+      "iso": "GBR",
+      "country": "United Kingdom",
+      "units": ["Country", "Local authority"],
+      "zoom": [5, 9],
+      "osm": [4, 6],
+      "prepare": { "steps": [0, 0] }
+    },
+    {
+      "iso": "USA",
+      "country": "United States",
+      "units": ["State or territory", "County equivalent"],
+      "zoom": [5, 9],
+      "osm": [4, 6],
+      "nationalSideName": "United States",
+      "prepare": { "steps": [10, 5], "simplify": 0.001 }
+    },
+    {
+      "iso": "LKA",
+      "country": "Sri Lanka",
+      "units": ["Province", "District", "Divisional Secretariat", "Grama Niladhari"],
+      "zoom": [5, 9, 10, 12],
+      "osm": [4, 5],
+      "aliases": { "Galle4Gravets": "Galle Four Gravets" },
+      "prepare": { "steps": [0, 0, 0, 0.4] },
+      "replacement": {
+        "levels": [3, 4],
+        "ring": [[79.32, 5.7], [82.1, 5.7], [82.1, 10.05], [79.85, 10.05], [79.42, 9.23], [79.32, 8.9], [79.32, 5.7]]
+      }
+    }
+  ]
+}
