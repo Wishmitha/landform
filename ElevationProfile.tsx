@@ -223,6 +223,82 @@ function Chart({ samples, map }: { samples: Sample[]; map: gl.Map }) {
     </>
   );
 }
+function lineCoordinates(path: Sample[]) {
+  return path.map(
+    ({ point }) =>
+      [point.lng, Math.max(-85.05112877, Math.min(85.05112877, point.lat))] as [
+        number,
+        number,
+      ],
+  );
+}
+
+function previewEndpoint(map: gl.Map, a: gl.LngLat) {
+  const canvas = map.getCanvas();
+  const id = "transect-preview";
+  let cursor: [number, number] | undefined;
+  let frame = 0;
+  let end: gl.Marker | undefined;
+
+  function draw() {
+    frame = 0;
+    if (!cursor) return;
+    const b = map.unproject(cursor);
+    const coordinates = lineCoordinates(transect(a, b.wrap()));
+    const data = { type: "LineString" as const, coordinates };
+    const source = map.getSource<gl.GeoJSONSource>(id);
+    if (source) source.setData(data);
+    else {
+      map.addSource(id, { type: "geojson", tolerance: 0, data });
+      map.addLayer({
+        id,
+        type: "line",
+        source: id,
+        paint: {
+          "line-color": "#873e27",
+          "line-width": 2.5,
+          "line-dasharray": [3, 2],
+        },
+      });
+    }
+    if (!end) {
+      end = marker(map, b, "B");
+      end.getElement().classList.add("profile-preview");
+    } else end.setLngLat(b);
+  }
+  function schedule() {
+    if (cursor && !frame) frame = requestAnimationFrame(draw);
+  }
+  function move(e: PointerEvent) {
+    if (e.pointerType !== "mouse") return;
+    const rect = canvas.getBoundingClientRect();
+    cursor = [e.clientX - rect.left, e.clientY - rect.top];
+    schedule();
+  }
+  function hide() {
+    cursor = undefined;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    end?.remove();
+    end = undefined;
+    map
+      .getSource<gl.GeoJSONSource>(id)
+      ?.setData({ type: "FeatureCollection", features: [] });
+  }
+  canvas.addEventListener("pointermove", move);
+  canvas.addEventListener("pointerleave", hide);
+  map.on("move", schedule);
+  return () => {
+    canvas.removeEventListener("pointermove", move);
+    canvas.removeEventListener("pointerleave", hide);
+    map.off("move", schedule);
+    cancelAnimationFrame(frame);
+    end?.remove();
+    if (map.getLayer(id)) map.removeLayer(id);
+    if (map.getSource(id)) map.removeSource(id);
+  };
+}
+
 export function Profile({
   map,
   line,
@@ -242,10 +318,12 @@ export function Profile({
     window.addEventListener("keydown", key);
     const start = marker(map, a, "A");
     const canvas = map.getCanvas();
+    const stopPreview = !b ? previewEndpoint(map, a) : undefined;
     if (!b) canvas.classList.add("choosing-end");
     return () => {
       window.removeEventListener("keydown", key);
       canvas.classList.remove("choosing-end");
+      stopPreview?.();
       start.remove();
     };
   }, [a, b, map, close]);
@@ -256,13 +334,7 @@ export function Profile({
     }
     const controller = new AbortController();
     const end = marker(map, path[99].point, "B");
-    const coordinates = path.map(
-      ({ point }) =>
-        [
-          point.lng,
-          Math.max(-85.05112877, Math.min(85.05112877, point.lat)),
-        ] as [number, number],
-    );
+    const coordinates = lineCoordinates(path);
     map.addSource("transect", {
       type: "geojson",
       tolerance: 0,

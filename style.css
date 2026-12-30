@@ -618,6 +618,13 @@ footer span {
   border-radius: 50%;
   font: bold 14px Georgia;
 }
+.profile-preview {
+  background: transparent;
+  color: #873e27;
+  border: 2px dotted currentColor;
+  text-shadow: 0 0 2px white, 0 0 3px white;
+  box-shadow: 0 0 0 1px #fffef6aa;
+}
 .profile-dot {
   width: 15px;
   height: 15px;

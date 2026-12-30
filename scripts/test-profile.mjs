@@ -147,10 +147,60 @@ try {
     p.getByRole("button", { name: "Clear elevation profile" }).click();
   await go([80.74, 7.89], 6);
   await start([80.74, 5.88]);
+  const preview = async (x, y) => {
+    await p.mouse.move(x, y, { steps: 6 });
+    await p.waitForFunction(
+      ([x, y]) => {
+        const rect = document
+          .querySelector(".profile-preview")
+          ?.getBoundingClientRect();
+        return (
+          rect &&
+          Math.abs(rect.x + rect.width / 2 - x) < 1 &&
+          Math.abs(rect.y + rect.height / 2 - y) < 1
+        );
+      },
+      [x, y],
+      { timeout: 5000 },
+    );
+    assert.equal(await p.locator(".profile-chart").count(), 0);
+    return p.evaluate(
+      async () =>
+        (await atlas.getSource("transect-preview").getData()).coordinates,
+    );
+  };
+  const gone = async () => {
+    assert.equal(await p.locator(".profile-preview").count(), 0);
+    assert(
+      await p.evaluate(
+        () =>
+          !atlas.getLayer("transect-preview") &&
+          !atlas.getSource("transect-preview"),
+      ),
+    );
+  };
+  const first = await preview(700, 300);
+  const next = await preview(600, 240);
+  assert.deepEqual(first[0], next[0]);
+  assert.notDeepEqual(first[99], next[99]);
+  await p.mouse.move(100, 20);
+  await p.locator(".profile-preview").waitFor({ state: "detached" });
+  await preview(640, 250);
   await p.keyboard.press("Escape");
+  await gone();
   assert.equal(await p.locator(".profile-pin").count(), 0);
   await start([80.74, 5.88]);
-  await click([80.74, 9.89]);
+  const expected = await preview(640, 210);
+  await p.mouse.click(640, 210);
+  await p.waitForFunction(() => !!atlas.getSource("transect"));
+  await gone();
+  assert.deepEqual(
+    await p.evaluate(
+      async () =>
+        (await atlas.getSource("transect").getData()).geometry.coordinates,
+    ),
+    expected,
+  );
   await graph.waitFor({ timeout: 20000 });
   assert.equal(await p.locator(".profile-pin").count(), 2);
   assert.equal(await p.locator(".point-popup").count(), 0);
@@ -161,10 +211,18 @@ try {
   await click([80.84, 7.89]);
   await clear();
   assert(!(await p.evaluate(() => !!atlas.getSource("transect"))));
+  await go([180, -5], 9);
+  await start([179.8, -5]);
+  const crossing = await preview(800, 350);
+  assert(crossing[0][0] < 180 && crossing[99][0] > 180);
+  await p.getByRole("button", { name: "Cancel", exact: true }).click();
+  await p.mouse.move(730, 300);
+  await gone();
   await p.setViewportSize({ width: 390, height: 844 });
   await go([180, -5], 9);
   await p.waitForFunction(() => atlas.getCanvas().clientWidth === 390);
   await start([179.8, -5], true);
+  await gone();
   await click([180.2, -5], true);
   await graph.waitFor({ timeout: 20000 });
   await graph.tap();
