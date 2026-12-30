@@ -1,8 +1,16 @@
+import { editRoute, lineCoordinates } from "./waypoints";
 import { useEffect, useMemo, useRef, useState } from "react";
 import gl from "maplibre-gl";
-import { ArrowUpDown, ChartSpline, X } from "lucide-react";
+import { ArrowUpDown, ChartSpline, Minus, Plus, X } from "lucide-react";
 import { colors, heights } from "./atlas";
-import { sampleProfile, transect, type Sample } from "./transect";
+import {
+  defaultResolution,
+  resolutions,
+  routeSamples,
+  sampleProfile,
+  transect,
+  type Sample,
+} from "./transect";
 
 export type ProfileLine = { a: gl.LngLat; b?: gl.LngLat };
 function marker(map: gl.Map, point: gl.LngLat, label = "") {
@@ -45,31 +53,52 @@ function Chart({
     },
     [],
   );
-  const total = samples[99].distance;
-  const values = samples.flatMap((s) => s.elevation ?? []);
-  if (!values.length)
+  const model = useMemo(() => {
+    const total = samples.at(-1)!.distance;
+    const values = samples.flatMap((s) => s.elevation ?? []);
+    if (!values.length) return;
+    const min = Math.min(...values),
+      max = Math.max(...values);
+    // Project absolute heights (including palette stops) through the same scale.
+    const baseline = relative ? min : 0;
+    const low = Math.min(min, baseline),
+      high = Math.max(max, baseline);
+    const y = (h: number) =>
+      high === low ? 50 - 90 * (h - low) : 95 - (90 * (h - low)) / (high - low);
+    const x = (i: number) => (99 * samples[i].distance) / total;
+    const runs: string[][] = [];
+    samples.forEach(({ elevation: h }, i) => {
+      if (h == null) return;
+      if (!i || samples[i - 1].elevation == null) runs.push([]);
+      runs.at(-1)!.push(x(i) + "," + y(h));
+    });
+    // Build SVG strings once per scale, not on every pointer move.
+    const shapes = runs.map((points) => {
+      const start = points[0].split(",")[0],
+        end = points.at(-1)!.split(",")[0];
+      const line = points.join(" ");
+      return {
+        area: start + ",100 " + line + " " + end + ",100",
+        outline: points.length === 1 ? line + " " + line : line,
+      };
+    });
+    return { total, values, min, max, baseline, low, high, x, y, shapes };
+  }, [samples, relative]);
+  if (!model)
     return <div role="status">Elevation unavailable for this path.</div>;
-  const min = Math.min(...values),
-    max = Math.max(...values);
-  // Project absolute heights (including palette stops) through the same scale.
-  const baseline = relative ? min : 0;
-  const low = Math.min(min, baseline),
-    high = Math.max(max, baseline);
-  const y = (h: number) =>
-    high === low ? 50 - 90 * (h - low) : 95 - (90 * (h - low)) / (high - low);
-  const runs: string[][] = [];
-  samples.forEach(({ elevation: h }, i) => {
-    if (h == null) return;
-    if (!i || samples[i - 1].elevation == null) runs.push([]);
-    runs.at(-1)!.push(i + "," + y(h));
-  });
+  const { total, values, min, max, baseline, low, high, x, y, shapes } = model;
+  const last = samples.length - 1;
   function track(e: React.PointerEvent<HTMLDivElement>) {
     const bounds = e.currentTarget.getBoundingClientRect();
-    setIndex(
-      Math.round(
-        99 * Math.max(0, Math.min(1, (e.clientX - bounds.left) / bounds.width)),
-      ),
-    );
+    const target = (total * (e.clientX - bounds.left)) / bounds.width;
+    let nearest = 0;
+    for (let i = 1; i < samples.length; i++)
+      if (
+        Math.abs(samples[i].distance - target) <
+        Math.abs(samples[nearest].distance - target)
+      )
+        nearest = i;
+    setIndex(nearest);
   }
   const reading =
     sample &&
@@ -85,8 +114,8 @@ function Chart({
         <span>
           Sampled min {min} m · max {max} m
         </span>
-        {values.length < 100 && (
-          <b role="status">{100 - values.length} missing</b>
+        {values.length < samples.length && (
+          <b role="status">{samples.length - values.length} missing</b>
         )}
       </div>
       <div
@@ -95,7 +124,7 @@ function Chart({
         tabIndex={0}
         aria-label="Distance along elevation profile"
         aria-valuemin={0}
-        aria-valuemax={99}
+        aria-valuemax={last}
         aria-valuenow={index ?? 0}
         aria-valuetext={reading ?? "Start"}
         onPointerDown={(e) => {
@@ -115,11 +144,11 @@ function Chart({
             e.key === "Home"
               ? 0
               : e.key === "End"
-                ? 99
+                ? last
                 : Math.max(
                     0,
                     Math.min(
-                      99,
+                      last,
                       (index ?? 0) + (e.key === "ArrowLeft" ? -1 : 1),
                     ),
                   ),
@@ -150,36 +179,26 @@ function Chart({
           {[0, 33, 66, 99].map((i) => (
             <line key={i} x1={i} x2={i} y2={100} stroke="#d6ddd2" />
           ))}
-          {runs.map((points, i) => {
-            const start = points[0].split(",")[0],
-              end = points.at(-1)!.split(",")[0];
-            return (
-              <g key={i}>
-                <polygon
-                  points={
-                    start + ",100 " + points.join(" ") + " " + end + ",100"
-                  }
-                  fill={
-                    high === low && low === 0
-                      ? colors[heights.indexOf(0)]
-                      : "url(#profile-relief)"
-                  }
-                />
-                <polyline
-                  points={
-                    points.length === 1
-                      ? points[0] + " " + points[0]
-                      : points.join(" ")
-                  }
-                  stroke="#173e38"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  strokeWidth={2}
-                  fill="none"
-                />
-              </g>
-            );
-          })}
+          {shapes.map(({ area, outline }, i) => (
+            <g key={i}>
+              <polygon
+                points={area}
+                fill={
+                  high === low && low === 0
+                    ? colors[heights.indexOf(0)]
+                    : "url(#profile-relief)"
+                }
+              />
+              <polyline
+                points={outline}
+                stroke="#173e38"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                strokeWidth={2}
+                fill="none"
+              />
+            </g>
+          ))}
           <line
             y1={y(baseline)}
             y2={y(baseline)}
@@ -189,8 +208,8 @@ function Chart({
           />
           {index != null && (
             <line
-              x1={index}
-              x2={index}
+              x1={x(index)}
+              x2={x(index)}
               y2={100}
               stroke="#a64829"
               strokeWidth={1.5}
@@ -213,14 +232,14 @@ function Chart({
               transform: "translateX(-" + (i / 99) * 100 + "%)",
             }}
           >
-            {distance(samples[i].distance, total)}
+            {distance((total * i) / 99, total)}
           </span>
         ))}
         {sample && index != null && (
           <output
             style={{
-              left: (index / 99) * 100 + "%",
-              transform: "translateX(-" + (index / 99) * 100 + "%)",
+              left: (x(index) / 99) * 100 + "%",
+              transform: "translateX(-" + (x(index) / 99) * 100 + "%)",
             }}
           >
             {reading}
@@ -234,21 +253,15 @@ function Chart({
             {min.toLocaleString("en-US")} m actual
           </div>
         )}
-        100 samples · Water shown at 0 m · No bathymetry
+        {samples.length.toLocaleString("en-US")} samples · Water shown at 0 m ·
+        No bathymetry
+        <div className="route-hint">
+          Tap the line to add a waypoint · Drag to move
+        </div>
       </div>
     </>
   );
 }
-function lineCoordinates(path: Sample[]) {
-  return path.map(
-    ({ point }) =>
-      [point.lng, Math.max(-85.05112877, Math.min(85.05112877, point.lat))] as [
-        number,
-        number,
-      ],
-  );
-}
-
 function previewEndpoint(map: gl.Map, a: gl.LngLat) {
   const canvas = map.getCanvas();
   const id = "transect-preview";
@@ -316,16 +329,21 @@ function previewEndpoint(map: gl.Map, a: gl.LngLat) {
 }
 
 export function Profile({
+  insertWaypoint,
   map,
   line,
   close,
 }: {
   map: gl.Map;
+  insertWaypoint: React.RefObject<((e: gl.MapMouseEvent) => boolean) | null>;
   line: ProfileLine;
   close: () => void;
 }) {
   const { a, b } = line;
   const path = useMemo(() => (b ? transect(a, b) : null), [a, b]);
+  const [count, setCount] = useState(defaultResolution);
+  const changeCount = useRef<((n: number) => void) | null>(null);
+  const step = resolutions.indexOf(count);
   const [relative, setRelative] = useState(false);
   const [samples, setSamples] = useState<Sample[]>();
   useEffect(() => {
@@ -345,13 +363,14 @@ export function Profile({
     };
   }, [a, b, map, close]);
   useEffect(() => {
-    if (!path) {
+    if (!path || !b) {
       setRelative(false);
+      setCount(defaultResolution);
       setSamples(undefined);
       return;
     }
-    const controller = new AbortController();
-    const end = marker(map, path[99].point, "B");
+
+    const end = marker(map, path.at(-1)!.point, "B");
     const coordinates = lineCoordinates(path);
     map.addSource("transect", {
       type: "geojson",
@@ -391,21 +410,62 @@ export function Profile({
         duration: 450,
       });
     }
-    sampleProfile(path, controller)
-      .then((result) => {
-        if (!controller.signal.aborted) setSamples(result);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSamples([]);
-      });
+    let controller: AbortController | undefined;
+    let timer: number | undefined;
+    // The editor keeps its original display geometry. Only the chart is resampled.
+    let controls: gl.LngLat[] | undefined = [a, b];
+    let resolution = defaultResolution;
+    const cache = new Map<number, Sample[]>();
+    function refresh(delay = 200) {
+      window.clearTimeout(timer);
+      controller?.abort();
+      const n = resolution;
+      const cached = cache.get(n);
+      setSamples(cached);
+      if (cached || !controls) return;
+      const points = controls;
+      const request = new AbortController();
+      controller = request;
+      const load = async () => {
+        const route = routeSamples(points, n);
+        if (request.signal.aborted) return;
+        if (!route) return setSamples([]);
+        try {
+          const result = await sampleProfile(route, request);
+          if (request.signal.aborted) return;
+          if (result.every((s) => s.elevation != null)) cache.set(n, result);
+          setSamples(result);
+        } catch {
+          if (!request.signal.aborted) setSamples([]);
+        }
+      };
+      if (delay) timer = window.setTimeout(load, delay);
+      else void load();
+    }
+    const editor = editRoute(map, path, (next) => {
+      controls = next;
+      cache.clear();
+      refresh();
+    });
+    insertWaypoint.current = editor.insert;
+    changeCount.current = (n) => {
+      resolution = n;
+      setCount(n);
+      refresh();
+    };
+    refresh(0);
     return () => {
-      controller.abort();
+      changeCount.current = null;
+      insertWaypoint.current = null;
+      editor.dispose();
+      window.clearTimeout(timer);
+      controller?.abort();
       end.remove();
       for (const id of ["transect-line", "transect-case"])
         if (map.getLayer(id)) map.removeLayer(id);
       if (map.getSource("transect")) map.removeSource("transect");
     };
-  }, [map, path]);
+  }, [map, path, a, b, insertWaypoint]);
   const modeAction = relative ? "Absolute elevation" : "Relative elevation";
   if (!b)
     return (
@@ -419,16 +479,38 @@ export function Profile({
       <div className="profile-heading">
         <ChartSpline size={18} />
         Elevation profile
-        {samples?.some((s) => s.elevation != null) && (
+        <div
+          className="profile-resolution"
+          role="group"
+          aria-label="Sampling resolution"
+        >
           <button
-            aria-label={modeAction}
-            data-relative={relative}
-            title={modeAction}
-            onClick={() => setRelative((value) => !value)}
+            title="Decrease sampling resolution"
+            aria-label="Decrease sampling resolution"
+            disabled={step === 0}
+            onClick={() => changeCount.current?.(resolutions[step - 1])}
           >
-            <ArrowUpDown size={17} />
+            <Minus size={16} />
           </button>
-        )}
+          <span aria-live="polite">{count.toLocaleString("en-US")} pts</span>
+          <button
+            title="Increase sampling resolution"
+            aria-label="Increase sampling resolution"
+            disabled={step === resolutions.length - 1}
+            onClick={() => changeCount.current?.(resolutions[step + 1])}
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+        <button
+          disabled={!samples?.some((s) => s.elevation != null)}
+          aria-label={modeAction}
+          data-relative={relative}
+          title={modeAction}
+          onClick={() => setRelative((value) => !value)}
+        >
+          <ArrowUpDown size={17} />
+        </button>
         <button
           aria-label="Close elevation profile"
           title="Close elevation profile"
@@ -442,7 +524,7 @@ export function Profile({
           Sampling terrain…
         </div>
       ) : samples.length ? (
-        <Chart map={map} samples={samples} relative={relative} />
+        <Chart key={count} map={map} samples={samples} relative={relative} />
       ) : (
         <span role="status">Elevation unavailable</span>
       )}

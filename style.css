@@ -686,7 +686,23 @@ footer span {
 }
 .profile-heading button {
   position: relative;
+}
+.profile-resolution {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  font: 12px system-ui;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.profile-resolution span {
+  width: 60px;
+  text-align: center;
+}
+.profile-heading button:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
 }
 .profile-heading button:focus-visible:not(:hover)::after {
   content: attr(title);
@@ -702,8 +718,37 @@ footer span {
   border: 1px solid GrayText;
   border-radius: 3px;
 }
-.profile-heading button + button {
-  margin-left: 0;
+.profile-resolution button:first-child:focus-visible:not(:hover)::after {
+  right: auto;
+  left: 0;
+}
+@media (max-width: 480px) {
+  .profile-heading {
+    gap: 2px;
+    font-size: 14px;
+  }
+  .profile-heading > svg {
+    display: none;
+  }
+  .profile-heading button {
+    min-width: 34px;
+    padding: 0;
+  }
+  .profile-chart {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 355px) {
+  .profile-heading {
+    font-size: 12px;
+  }
+  .profile-heading button {
+    min-width: 30px;
+  }
+  .profile-resolution span {
+    width: 54px;
+    font-size: 11px;
+  }
 }
 .profile-heading button[data-relative="true"] {
   background: #173e38;
@@ -776,10 +821,7 @@ footer span {
   .profile-chart .profile-stats {
     position: absolute;
     top: 8px;
-    right: 68px;
-  }
-  .profile-chart:has([data-relative]) .profile-stats {
-    right: 110px;
+    right: calc(255px + 3vw);
   }
   .profile-plot {
     margin-top: 3px;
@@ -796,4 +838,79 @@ footer span {
   text-transform: none;
   letter-spacing: normal;
   font-size: inherit;
+}
+
+.route-editor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.route-editor > * {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: #873e27;
+}
+.route-editor [hidden],
+.route-hint {
+  display: none;
+}
+.route-plus,
+.route-handle::before {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fffef7ed;
+  border: 2px solid currentColor;
+  box-shadow: 0 0 0 1px #fffef7;
+}
+.route-plus {
+  text-align: center;
+  font: bold 14px/13px system-ui;
+}
+.route-handle,
+.route-remove {
+  pointer-events: auto;
+}
+.route-editor .route-handle {
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  padding: 0;
+}
+.route-handle::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+}
+.route-handle:active {
+  cursor: grabbing;
+}
+.route-editor .route-remove {
+  background: #fffef7;
+  border: 1px solid #c7b4a8;
+  padding: 0 12px;
+  font: 13px system-ui;
+  z-index: 1;
+}
+@media (any-pointer: coarse) {
+  .route-hint {
+    display: block;
+  }
+  .route-editor .route-handle {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+@media (max-height: 510px) and (max-width: 720px) {
+  .profile-chart .profile-stats {
+    position: static;
+  }
+  #root:has(.profile-chart) {
+    --chart-height: max(142px, 36dvh);
+  }
 }
