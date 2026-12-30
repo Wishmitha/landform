@@ -406,6 +406,7 @@ export function Profile({
       if (map.getSource("transect")) map.removeSource("transect");
     };
   }, [map, path]);
+  const modeAction = relative ? "Absolute elevation" : "Relative elevation";
   if (!b)
     return (
       <div className="profile-prompt">
@@ -420,17 +421,17 @@ export function Profile({
         Elevation profile
         {samples?.some((s) => s.elevation != null) && (
           <button
-            aria-label="Relative elevation"
-            aria-pressed={relative}
-            title="Relative elevation — focus on elevation differences"
+            aria-label={modeAction}
+            data-relative={relative}
+            title={modeAction}
             onClick={() => setRelative((value) => !value)}
           >
             <ArrowUpDown size={17} />
           </button>
         )}
         <button
-          aria-label="Clear elevation profile"
-          title="Clear elevation profile"
+          aria-label="Close elevation profile"
+          title="Close elevation profile"
           onClick={close}
         >
           <X size={18} />

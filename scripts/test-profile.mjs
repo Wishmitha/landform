@@ -144,7 +144,7 @@ try {
   };
   const graph = p.locator(".profile-plot");
   const clear = () =>
-    p.getByRole("button", { name: "Clear elevation profile" }).click();
+    p.getByRole("button", { name: "Close elevation profile" }).click();
   await go([80.74, 7.89], 6);
   await start([80.74, 5.88]);
   const preview = async (x, y) => {
@@ -204,6 +204,16 @@ try {
   await graph.waitFor({ timeout: 20000 });
   assert.equal(await p.locator(".profile-pin").count(), 2);
   assert.equal(await p.locator(".point-popup").count(), 0);
+  await graph.focus();
+  for (const title of ["Close elevation profile", "Relative elevation"]) {
+    await p.keyboard.press("Shift+Tab");
+    const button = p.locator(".profile-heading button:focus");
+    assert.equal(await button.getAttribute("aria-label"), title);
+    assert.equal(
+      await button.evaluate((el) => getComputedStyle(el, "::after").content),
+      JSON.stringify(title),
+    );
+  }
   await graph.hover();
   assert.equal(await p.locator(".profile-dot").count(), 1);
   await p.screenshot({ path: "/tmp/lf-profile.png" });
@@ -211,7 +221,9 @@ try {
   await click([80.84, 7.89]);
   await clear();
   assert(!(await p.evaluate(() => !!atlas.getSource("transect"))));
-  const toggle = p.getByRole("button", { name: "Relative elevation" });
+  const toggle = p.getByRole("button", {
+    name: /^(Relative|Absolute) elevation$/,
+  });
   const ticks = () => p.locator(".profile-y").allTextContents();
   for (const [center, a, b, zoom] of [
     [[86.9275, 27.987], [86.91, 27.987], [86.945, 27.987], 13],
@@ -221,7 +233,7 @@ try {
     await start(a);
     await click(b);
     await graph.waitFor({ timeout: 20000 });
-    assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+    assert.equal(await toggle.getAttribute("title"), "Relative elevation");
     const stats = await p.locator(".profile-stats").innerText();
     const [, min, max] = stats
       .match(/min (-?\d+) m · max (-?\d+) m/i)
@@ -231,6 +243,8 @@ try {
     await graph.hover();
     const reading = await graph.locator("output").innerText();
     await toggle.click();
+    assert.equal(await toggle.getAttribute("title"), "Absolute elevation");
+    assert.equal(await toggle.getAttribute("aria-label"), "Absolute elevation");
     assert.deepEqual(await ticks(), [...new Set([max - min + " m", "0 m"])]);
     assert(
       (await p.locator(".profile-note").innerText()).includes(
@@ -260,7 +274,7 @@ try {
   await gone();
   await click([180.2, -5], true);
   await graph.waitFor({ timeout: 20000 });
-  assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+  assert.equal(await toggle.getAttribute("title"), "Relative elevation");
   await toggle.tap();
   assert.deepEqual(await ticks(), ["0 m"]);
   await graph.tap();
