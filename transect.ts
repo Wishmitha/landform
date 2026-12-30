@@ -4,6 +4,8 @@ import { elevationTile } from "./atlas";
 import { contains } from "./boundaries";
 import { atlasTile, km } from "./nearby";
 
+export const resolutions = [50, 100, 200, 500, 1000];
+export const defaultResolution = 100;
 const rad = Math.PI / 180;
 export type Sample = {
   point: gl.LngLat;
@@ -15,7 +17,17 @@ export type Sample = {
 
 // Travel a fixed fraction of the great-circle arc from the initial bearing.
 // Keep longitudes continuous for drawing, wrapping only for tile access.
-export function transect(a: gl.LngLat, b: gl.LngLat, intervals = 99): Sample[] {
+export function transect(
+  a: gl.LngLat,
+  b: gl.LngLat,
+  intervals = defaultResolution - 1,
+): Sample[] {
+  if (
+    !Number.isInteger(intervals) ||
+    intervals < 1 ||
+    intervals >= resolutions.at(-1)!
+  )
+    throw RangeError("Invalid profile interval count");
   const lat = a.lat * rad,
     end = b.lat * rad,
     delta = (b.lng - a.lng) * rad;
@@ -54,15 +66,24 @@ export function transect(a: gl.LngLat, b: gl.LngLat, intervals = 99): Sample[] {
 }
 
 export const maxWaypoints = 20;
-export function routeSamples(points: gl.LngLat[]): Sample[] | undefined {
-  if (points.length < 2 || points.length > maxWaypoints + 2) return;
+export function routeSamples(
+  points: gl.LngLat[],
+  total = defaultResolution,
+): Sample[] | undefined {
+  if (
+    !resolutions.includes(total) ||
+    points.length > total ||
+    points.length < 2 ||
+    points.length > maxWaypoints + 2
+  )
+    return;
   const lengths = points.slice(1).map((p, i) => points[i].distanceTo(p));
   if (lengths.some((d) => !Number.isFinite(d) || d < 1)) return;
-  if (points.length === 2) return transect(points[0], points[1]);
+  if (points.length === 2) return transect(points[0], points[1], total - 1);
 
   // Reserve one interval per leg, then split the longest remaining spacing.
   const counts = lengths.map(() => 1);
-  for (let left = 99 - counts.length; left > 0; left--) {
+  for (let left = total - 1 - counts.length; left > 0; left--) {
     const longest = lengths.reduce(
       (best, d, i) => (d / counts[i] > lengths[best] / counts[best] ? i : best),
       0,
@@ -162,15 +183,24 @@ export async function sampleProfile(
   path: Sample[],
   controller: AbortController,
 ) {
+  if (path.length > resolutions.at(-1)!)
+    throw RangeError("Too many profile samples");
   const samples: Sample[] = path.map(({ point, distance }) => ({
     point,
     distance,
   }));
   const { signal } = controller;
+  // Yield during dense polygon checks, including when every tile is cached.
+  let sliceStart = performance.now();
   // Confirm water geometrically. Neither negative heights nor DEM errors imply water.
   await batch(samples, 14, signal, async (z, tile) => {
     const polygons = await waterPolygons(z, tile.x, tile.y, signal);
     for (const { sample } of tile.samples) {
+      if (performance.now() - sliceStart > 10) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        signal.throwIfAborted();
+        sliceStart = performance.now();
+      }
       const { lng, lat } = sample.point.wrap();
       sample.water = polygons.some((p) =>
         contains(p, lng === 180 ? -180 : lng, lat),

@@ -13,7 +13,7 @@ export function lineCoordinates(path: Sample[]) {
 export function editRoute(
   map: gl.Map,
   initial: Sample[],
-  revise: (path?: Sample[]) => void,
+  revise: (controls?: gl.LngLat[]) => void,
 ) {
   const canvas = map.getCanvas();
   const root = document.createElement("div");
@@ -31,7 +31,7 @@ export function editRoute(
   let path = initial;
   let coords = lineCoordinates(path);
   let disposed = false;
-  let controls = [initial[0].point, initial[99].point];
+  let controls = [initial[0].point, initial.at(-1)!.point];
   let selected = -1;
   let dragging = false;
   const handles: HTMLButtonElement[] = [];
@@ -72,7 +72,7 @@ export function editRoute(
     coords = lineCoordinates(samples);
     selected = -1;
     draw(path);
-    revise(path);
+    revise(controls);
     handles.forEach((el) => el.remove());
     handles.length = 0;
     for (let i = 1; i < controls.length - 1; i++) addHandle(i);
@@ -136,7 +136,7 @@ export function editRoute(
         else {
           layout();
           draw(path);
-          revise(path);
+          revise(controls);
         }
       };
       el.onpointerup = el.onpointercancel = el.onlostpointercapture = finish;
