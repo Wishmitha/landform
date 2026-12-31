@@ -108,8 +108,27 @@ try {
     await graph.waitFor({ timeout: 20000 });
     const toggle = p.getByLabel("Relative elevation", { exact: true });
     if (tag === "Bern" || tag === "Tanganyika") {
-      assert(await graph.locator('path[stroke="#428eb6"]').count());
-      assert.equal(await graph.locator('path[fill^="url"]').count(), 0);
+      assert.equal(await graph.locator('path[stroke="#428eb6"]').count(), 0);
+      assert(await graph.locator('path[fill^="url"]').count());
+      assert.equal(await graph.locator("polyline").count(), 1);
+      const stats = await p.locator(".profile-stats").innerText();
+      if (tag === "Tanganyika")
+        assert.match(stats, /Bed elevation unavailable/);
+      else assert(Number(stats.match(/min (\d+)/)[1]) > 480);
+      await graph.press("Home");
+      for (
+        let i = 0;
+        i < 99 &&
+        !(await graph.getAttribute("aria-valuetext")).includes(
+          "illustrative bed",
+        );
+        i++
+      )
+        await graph.press("ArrowRight");
+      assert.match(
+        await graph.getAttribute("aria-valuetext"),
+        /Depth unavailable — illustrative bed\./,
+      );
     } else {
       const stops = await graph
         .locator('linearGradient[id^="profile-depth"]')

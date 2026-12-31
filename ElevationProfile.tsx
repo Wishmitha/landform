@@ -27,6 +27,16 @@ function distance(m: number, total: number) {
     ? Number(m.toFixed(total < 10 ? 2 : 1)) + " m"
     : Number((m / 1000).toFixed(total < 10000 ? 2 : 1)) + " km";
 }
+function illustrative(s: Sample) {
+  return (
+    s.water &&
+    s.body?.class !== "ocean" &&
+    s.surface != null &&
+    !s.depth &&
+    s.elevation == null
+  );
+}
+
 function Chart({
   samples,
   map,
@@ -61,25 +71,39 @@ function Chart({
     if (!values.length && !surfaces.length) return;
     const min = values.length ? Math.min(...values) : 0,
       max = values.length ? Math.max(...values) : 0;
-    // Project absolute heights (including palette stops) through the same scale.
-    const baseline = relative && values.length ? min : 0;
-    const low = Math.min(min, baseline, ...surfaces),
-      high = Math.max(max, baseline, ...surfaces);
+    // Only the SVG geometry sees a synthetic elevation. Keep cached samples,
+    // statistics, hover readings and the relative reference independent of it.
+    const plotted = samples.map((s) => {
+      if (!illustrative(s)) return s;
+      const surface = s.surface!;
+      return {
+        ...s,
+        elevation: surface - Math.max(1, Math.min(25, surface / 4)),
+      };
+    });
+    const hasIllustration = samples.some(illustrative);
+    const reference =
+      !values.length && hasIllustration ? Math.min(...surfaces) : min;
+    const baseline = relative ? reference : 0;
+    const low = plotted.reduce(
+        (v, s) => Math.min(v, s.elevation ?? v, s.surface ?? v),
+        baseline,
+      ),
+      high = Math.max(values.length ? max : baseline, ...surfaces, baseline);
     const y = (h: number) =>
       high === low ? 50 - 90 * (h - low) : 95 - (90 * (h - low)) / (high - low);
     const x = (i: number) => (99 * samples[i].distance) / total;
     const runs: string[][] = [];
-    // Keep unknown beds as gaps. A shoreline at the interval midpoint
-    // joins sampled dry terrain to the water surface, never to a zero bed.
+    // Shorelines meet the water surface halfway between samples.
     const waters = new Map<number, string[]>();
     const strips: string[] = [],
       crossings: string[] = [];
     const edge = (i: number, j: number) =>
       samples[j] ? (x(i) + x(j)) / 2 : x(i);
-    samples.forEach((s, i) => {
+    plotted.forEach((s, i) => {
       const h = s.elevation,
-        prev = samples[i - 1],
-        next = samples[i + 1];
+        prev = plotted[i - 1],
+        next = plotted[i + 1];
       if (h != null) {
         if (prev?.elevation == null) runs.push([]);
         const run = runs.at(-1)!;
@@ -109,21 +133,40 @@ function Chart({
         );
         return;
       }
-      // One continuous subpath per known bed. All runs with the same surface
+      // One continuous subpath per bed. All runs with the same surface
       // share a gradient, regardless of distance or vertical display mode.
       const connected = (other: Sample | undefined) =>
         other?.surface === s.surface && other?.elevation != null;
       if (!waters.has(s.surface)) waters.set(s.surface, []);
       const parts = waters.get(s.surface)!;
       const bed = y(h);
+      // Meet both the bed and the surface halfway between sloping river samples.
+      const slope = (other: Sample | undefined) =>
+        s.body?.class === "river" &&
+        other?.body?.class === "river" &&
+        other.surface != null &&
+        other.elevation != null &&
+        illustrative(samples[i]);
       if (!connected(prev)) {
-        parts.push(`M${left},${top}`);
-        if (prev?.water !== false) parts.push(`V${bed}`);
+        if (prev && slope(prev)) {
+          parts.push(
+            `M${x(i)},${top}L${left},${(top + y(prev.surface!)) / 2}V${(bed + y(prev.elevation!)) / 2}`,
+          );
+        } else {
+          parts.push(`M${left},${top}`);
+          if (prev?.water !== false) parts.push(`V${bed}`);
+        }
       }
       parts.push(`L${x(i)},${bed}`);
       if (!connected(next)) {
-        if (next?.water !== false) parts.push(`H${right}`);
-        parts.push(`L${right},${top}Z`);
+        if (next && slope(next)) {
+          parts.push(
+            `L${right},${(bed + y(next.elevation!)) / 2}V${(top + y(next.surface!)) / 2}L${x(i)},${top}Z`,
+          );
+        } else {
+          if (next?.water !== false) parts.push(`H${right}`);
+          parts.push(`L${right},${top}Z`);
+        }
       }
     });
     const waterPaths = Array.from(waters, ([surface, parts]) => ({
@@ -155,6 +198,7 @@ function Chart({
       strip: strips.join(""),
       crossings: crossings.join(""),
       unknown: samples.filter((s) => s.water && s.elevation == null).length,
+      hasIllustration,
       hasWater: samples.some((s) => s.water || s.riverCrossing != null),
     };
   }, [samples, relative]);
@@ -182,6 +226,7 @@ function Chart({
     crossings,
     unknown,
     hasWater,
+    hasIllustration,
   } = model;
   const last = samples.length - 1;
   function track(e: React.PointerEvent<HTMLDivElement>) {
@@ -214,14 +259,16 @@ function Chart({
                 : "Estimated surface " + sample.surface + " m (Mapterhorn)",
             sample.depth
               ? "Depth " + sample.depth.depth + " m"
-              : "Depth unavailable",
+              : illustrative(sample)
+                ? "Depth unavailable — illustrative bed."
+                : "Depth unavailable",
             sample.elevation != null
               ? (sample.body?.class === "ocean"
                   ? "Seabed "
                   : "Estimated bed ") +
                 sample.elevation +
                 " m"
-              : "Bed unavailable",
+              : !illustrative(sample) && "Bed unavailable",
             sample.depth &&
               [
                 sample.depth.source,
@@ -428,17 +475,20 @@ function Chart({
         )}
       </div>
       <div className="profile-note">
-        {relative && values.length > 0 && (
+        {relative && (values.length > 0 || hasIllustration) && (
           <div>
             Relative elevation (m) · 0 m relative ={" "}
-            {min.toLocaleString("en-US")} m actual
+            {baseline.toLocaleString("en-US")} m{" "}
+            {values.length ? "actual" : "estimated surface"}
           </div>
         )}
         {samples.length.toLocaleString("en-US")} samples
         {hasWater &&
-          (unknown || crossings
-            ? " · Blue marks indicate unknown beds"
-            : " · Water depths from grids")}
+          (hasIllustration
+            ? " · Illustrative beds where depth is unavailable"
+            : unknown || crossings
+              ? " · Blue marks indicate unknown beds"
+              : " · Water depths from grids")}
         <div className="route-hint">
           Tap the line to add a waypoint · Drag to move
         </div>
@@ -688,7 +738,9 @@ export function Profile({
           </button>
         </div>
         <button
-          disabled={!samples?.some((s) => s.elevation != null)}
+          disabled={
+            !samples?.some((s) => s.elevation != null || illustrative(s))
+          }
           aria-label={modeAction}
           data-relative={relative}
           title={modeAction}
