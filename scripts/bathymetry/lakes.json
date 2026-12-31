@@ -1,0 +1,15 @@
+[
+  {"name":"Superior","osm":4039486,"hydro":5,"grid":"superior"},
+  {"name":"Michigan","osm":1205149,"hydro":6,"grid":"michigan"},
+  {"name":"Ontario","osm":1206310,"hydro":7,"grid":"ontario"},
+  {"name":"Huron","osm":1205151,"hydro":8,"grid":"huron"},
+  {"name":"Erie","osm":4039900,"hydro":9,"grid":"erie"},
+  {"name":"Caspian Sea","osm":3987743,"hydro":1},
+  {"name":"Baikal","osm":555716,"hydro":11},
+  {"name":"Victoria","osm":2606941,"hydro":16},
+  {"name":"Titicaca","osm":3000330,"hydro":78},
+  {"name":"Issyk Kul","osm":1082659,"hydro":136},
+  {"name":"Nasser","osm":13985343,"hydro":152},
+  {"name":"Geneva","osm":332617,"hydro":1261},
+  {"name":"Dead Sea","osm":9351124,"hydro":1432}
+]

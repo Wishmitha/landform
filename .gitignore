@@ -27,3 +27,7 @@ test-results/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local source archives and generated bathymetry (host separately)
+/.bathymetry-cache/
+/public/bathymetry/

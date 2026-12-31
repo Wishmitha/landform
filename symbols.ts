@@ -208,6 +208,14 @@ function settlementLayout(
     "symbol-sort-key": ["get", "order"],
   };
 }
+draw("undersea", "Trench / deep · ≈ local grid depth", (c) => {
+  const triangle = new Path2D("M-7 -5L0 7L7 -5Z");
+  c.fillStyle = "#102e57";
+  c.strokeStyle = "#eefaff";
+  c.lineWidth = 2;
+  c.stroke(triangle);
+  c.fill(triangle);
+});
 export const featureLayers: SymbolLayerSpecification[] = [
   "regions",
   "villages",

@@ -1,3 +1,4 @@
+import { underseaLayer } from "./bathymetry";
 import { riverLabel } from "./rivers";
 import { featureLayers } from "./symbols";
 import { borders, names, attribution } from "./boundaries";
@@ -88,6 +89,7 @@ function label(
 }
 export const groups = {
   Hillshade: ["shade"],
+  Bathymetry: ["bathymetry", "undersea"],
   "Administrative borders": borders.map((l) => l.id),
   "Boundary-side labels": [],
   "Subdivision names": names.map((l) => l.id),
@@ -113,6 +115,10 @@ export const style: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
+    seafloor: {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    },
     lakeLabels: {
       type: "geojson",
       data: { type: "FeatureCollection", features: [] },
@@ -278,6 +284,7 @@ export const style: StyleSpecification = {
       layout: { ...waterLabels.layout, "text-max-width": 100 },
       paint: waterLabels.paint,
     },
+    underseaLayer,
     ...featureLayers,
     {
       ...label("countries", "place", 0, 13, ["==", "class", "country"]),

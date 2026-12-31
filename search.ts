@@ -263,6 +263,20 @@ export async function localIndex(map: gl.Map) {
       throw e;
     });
   const nearby: Hit[] = [];
+  const ocean = await map.getSource<gl.GeoJSONSource>("seafloor")?.getData();
+  if (ocean?.type === "FeatureCollection")
+    for (const f of ocean.features) {
+      if (!f.properties) continue;
+      const { id, name, x, y, kind } = f.properties;
+      nearby.push({
+        id,
+        name,
+        kind,
+        xy: [x, y],
+        zoom: kind === "deep" ? 8 : 6,
+        region: "IHO-IOC GEBCO",
+      });
+    }
   const data = await map.getSource<gl.GeoJSONSource>("gazetteer")?.getData();
   if (data?.type === "FeatureCollection")
     for (const f of data.features) {

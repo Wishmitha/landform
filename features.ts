@@ -553,7 +553,7 @@ export function connectFeatures(m: Atlas, fail: () => void) {
 }
 export function featureAt(m: Atlas, p: Point) {
   const marker = m.queryRenderedFeatures(p, {
-    layers: featureLayers.map((l) => l.id),
+    layers: [...featureLayers.map((l) => l.id), "undersea"],
   })[0]?.properties as Selection | undefined;
   if (marker) return marker;
   const hits = m.queryRenderedFeatures(p, {
@@ -654,6 +654,9 @@ export function featureNames(p: Record<string, unknown>) {
 }
 
 export type Selection = {
+  depth?: number;
+  tid?: number;
+  geometry?: string;
   id: string;
   kind: string;
   name: string;
