@@ -2,6 +2,7 @@ import gl, {
   type GeoJSONSource,
   type SymbolLayerSpecification,
 } from "maplibre-gl";
+import { featureLayers } from "./symbols";
 import { atlasTile } from "./nearby";
 
 export const depths = [
@@ -12,14 +13,14 @@ export const blues = [
   "#ade5e3",
   "#96d9e3",
   "#7bcbdc",
-  "#65b6d5",
-  "#519fca",
-  "#408ac0",
-  "#3476ac",
-  "#2b6199",
-  "#224e86",
-  "#1d4074",
-  "#162e59",
+  "#72c1da",
+  "#68b4d5",
+  "#60a8ce",
+  "#589cc7",
+  "#508fc0",
+  "#4884b9",
+  "#3e75a9",
+  "#254c80",
   "#102345",
   "#0b1833",
 ];
@@ -408,15 +409,8 @@ export const underseaLayer: SymbolLayerSpecification = {
   source: "seafloor",
   filter: ["<=", ["get", "start"], ["zoom"]],
   layout: {
+    ...featureLayers.find((layer) => layer.id === "peaks")!.layout,
     "icon-image": "undersea",
-    "icon-padding": 3,
-    "text-field": ["get", "caption"],
-    "text-font": ["Noto Sans Italic"],
-    "text-size": 12,
-    "text-anchor": "top",
-    "text-offset": [0, 0.65],
-    "text-padding": 5,
-    "symbol-sort-key": ["get", "order"],
   },
   paint: {
     "text-color": "#102e57",
@@ -491,7 +485,7 @@ export function connectDepth(map: gl.Map, ready: (available: boolean) => void) {
           layer: "undersea",
           source: "IHO-IOC GEBCO",
           caption:
-            name + (depth ? "\n≈ " + depth.toLocaleString("en-US") + " m" : ""),
+            name + (depth ? "\n" + depth.toLocaleString("en-US") + " m" : ""),
           order: -(depth ?? 0),
           start: (depth ?? 0) >= 8000 ? 1 : kind === "trench" ? 3 : 5,
         },

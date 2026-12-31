@@ -214,7 +214,7 @@ export function PointPanel({
                 label="Local grid depth"
                 value={
                   f.depth
-                    ? "≈ " + f.depth.toLocaleString() + " m"
+                    ? f.depth.toLocaleString() + " m"
                     : "Unavailable"
                 }
               />
