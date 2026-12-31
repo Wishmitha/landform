@@ -1,17 +1,36 @@
 import { riverLength } from "./rivers";
 import type { Map as Atlas, GeoJSONSource, Point } from "maplibre-gl";
 import { icons, settlement, featureLayers } from "./symbols";
-type Population = {
-  source: string;
-  id: string;
-  country: string;
-  year: number;
-  scope: string;
-  status: string;
-  alias?: string;
-  plausibility?: string;
-  reference?: string;
-};
+import identities from "./config/settlement-identities.json";
+const {
+  aliases: shortNames,
+  items,
+}: Record<string, Record<string, string>> = identities;
+type Projection = [
+  geonames: number,
+  x: number,
+  y: number,
+  name: string,
+  smod: string,
+  country: string,
+  population: number,
+  alias: string,
+  interiorDegrees: number,
+];
+type Catalogue = Map<string, Projection[]>;
+function indexProjections(rows: Projection[]) {
+  const index: Catalogue = new Map();
+  for (const row of rows) {
+    for (const name of new Set(
+      [row[3], row[7]].filter(Boolean).map(normalize),
+    )) {
+      const group = index.get(name) ?? [];
+      group.push(row);
+      index.set(name, group);
+    }
+  }
+  return index;
+}
 type Row = [
   string,
   number,
@@ -20,11 +39,10 @@ type Row = [
   string,
   number | null,
   (string | number | null)?,
-  Population?,
 ];
 const cache = new Map<number, Promise<Row[]>>();
 export async function featureFile<T>(
-  id: number | "population" | "search" | "outlines",
+  id: number | "guppd-v1-2025" | "search" | "outlines",
 ) {
   const res = await fetch("/features/" + id + ".gz");
   if (!res.ok) throw Error("Feature shard " + id);
@@ -101,6 +119,7 @@ const distance = (a: Row, b: Row) =>
 function collect(
   m: Atlas,
   rows: Row[],
+  catalogue: Catalogue,
   near: (x: number, y: number) => boolean,
 ) {
   const z = m.getZoom(),
@@ -109,13 +128,11 @@ function collect(
   const natural: Row[] = [];
   const claims = new Map<string, number>();
   const pending: (() => void)[] = [];
-  const upgraded = new Set(rows.filter((r) => r[7]).map((r) => r[4]));
   for (const row of rows) {
     if (["place", "capital", "metro"].includes(row[0])) {
-      if (!row[7] && upgraded.has(row[4])) continue;
-      for (const k of new Set(
-        [row[3], row[7]?.alias ?? row[3]].map(normalize),
-      )) {
+      for (const name of [row[3], shortNames[row[4]]]) {
+        if (!name) continue;
+        const k = normalize(name);
         const list = places.get(k) ?? [];
         list.push(row);
         places.set(k, list);
@@ -216,22 +233,14 @@ function collect(
       }
       if (!["city", "town", "village", "hamlet"].includes(type)) continue;
       const row: Row = [type, x, y, name, id, null];
-      const candidates = [
-        ...new Set(
-          [name, p.name, p["name:latin"]]
-            .filter(Boolean)
-            .flatMap((n) => places.get(normalize(n)) ?? []),
+      const keys = [
+        ...new Set<string>(
+          [name, p.name, p["name:latin"]].filter(Boolean).map(normalize),
         ),
-      ].filter(
-        (r) =>
-          (!r[7] || !p.iso_a2 || r[7].country === p.iso_a2) &&
-          distance(row, r) <
-            (r[7]?.source === "UN WUP" &&
-            r[0] === "capital" &&
-            Number(p.capital) === 2
-              ? 8000
-              : matchRadius(type)),
-      );
+      ];
+      const candidates = [
+        ...new Set(keys.flatMap((k) => places.get(k) ?? [])),
+      ].filter((r) => distance(row, r) < matchRadius(type));
       function unique(prefix: string) {
         const matches = candidates.filter((r) => r[4].startsWith(prefix));
         return matches.length === 1 ? matches[0] : undefined;
@@ -240,16 +249,27 @@ function collect(
         gn = unique("g"),
         ne = unique("e");
       const linked = [osm, gn, ne].flatMap((r) => (r ? [r[4]] : []));
+      if (gn && !qid && items[gn[4]])
+        links.set(id, { ...links.get(id), qid: items[gn[4]] });
       if (linked.length) searchLinks.set(id, linked);
       const capital =
         Number(p.capital) === 2 || gn?.[0] === "capital" || ne?.[6] === 1;
-      // Reject competing claims even when one of the labels will be hidden by collisions.
-      const stat = gn?.[7] ? gn : (osm ?? (gn?.[5] ? gn : ne));
+      // Resolve against the entire frozen identity index, never the zoom-filtered shards.
+      const matches = [
+        ...new Set(keys.flatMap((k) => catalogue.get(k) ?? [])),
+      ].filter(
+        (r) =>
+          (!p.iso_a2 || p.iso_a2 === r[5]) &&
+          (Math.hypot(x - r[1], y - r[2]) < r[8] ||
+            111000 *
+              Math.hypot((x - r[1]) * Math.cos((y * Math.PI) / 180), y - r[2]) <
+              matchRadius(type)),
+      );
+      const stat = matches.length === 1 ? matches[0] : undefined;
       if (stat) claims.set(stat[4], (claims.get(stat[4]) ?? 0) + 1);
       pending.push(() => {
         const selected = stat && claims.get(stat[4]) === 1 ? stat : undefined;
-        const info = selected?.[7];
-        const pop = selected?.[5] ?? null;
+        const pop = selected?.[6] ?? null;
         const min = capital
           ? 2
           : pop
@@ -274,24 +294,9 @@ function collect(
                   ? 11
                   : 13;
         if (z < min) return;
-        const scope = info
-          ? [
-              info.source + " " + info.id,
-              info.year,
-              info.scope,
-              info.status,
-              info.plausibility && info.plausibility + " plausibility",
-              info.reference && "reference " + info.reference,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : selected === osm
-            ? "OSM place · scope unspecified · " +
-              (osm?.[6] || "year unknown") +
-              " · method unknown"
-            : selected === gn
-              ? "GeoNames place · scope unspecified · year and method unknown"
-              : "Natural Earth metro estimate · year unknown";
+        const scope = selected
+          ? "GUPPD · 2025 · urban settlement projection · " + selected[4]
+          : undefined;
         add(
           row,
           capital
@@ -306,22 +311,13 @@ function collect(
           "OSM · OpenFreeMap",
           pop
             ? pop.toLocaleString("en") + " people · " + scope
-            : "Population unknown",
+            : "Population unavailable",
           capital,
           {
             pop,
-            populationSource:
-              info?.source ??
-              (selected === osm
-                ? "OSM"
-                : selected === gn
-                  ? "GeoNames"
-                  : "Natural Earth"),
-            year:
-              info?.year ??
-              (selected && selected === osm ? osm?.[6] : undefined),
+            populationSource: selected ? "GUPPD" : undefined,
+            year: selected ? 2025 : undefined,
             scope,
-            ...(info?.source === "Wikidata" ? { qid: info.id } : {}),
           },
         );
       });
@@ -468,7 +464,7 @@ export function featureIndex() {
 export function connectFeatures(m: Atlas, fail: () => void) {
   let timer = 0,
     revision = 0;
-  let population: Promise<Row[]> | undefined;
+  let population: Promise<Catalogue> | undefined;
   async function update(version: number) {
     const b = m.getBounds(),
       z = m.getZoom();
@@ -487,10 +483,12 @@ export function connectFeatures(m: Atlas, fail: () => void) {
     );
     const rows: Row[] = [];
     if (z >= 2)
-      population ??= featureFile<Row[]>("population").catch(() => {
-        fail();
-        return [];
-      });
+      population ??= featureFile<Projection[]>("guppd-v1-2025")
+        .then(indexProjections)
+        .catch(() => {
+          fail();
+          return new Map();
+        });
     for (let i = 0; i < selected.length; i += 6) {
       if (version !== revision) return;
       const batch = await Promise.all(
@@ -505,16 +503,9 @@ export function connectFeatures(m: Atlas, fail: () => void) {
         for (const row of part) if (near(row[1], row[2])) rows.push(row);
     }
     if (version !== revision) return;
-    if (z >= 2 && population)
-      for (const row of await population)
-        if (
-          row[2] >= s - 0.04 &&
-          row[2] <= n + 0.04 &&
-          overlaps(row[1] - 0.14, row[1] + 0.14)
-        )
-          rows.push(row);
+    const catalogue = await population;
     if (version !== revision) return;
-    const features = collect(m, rows, near);
+    const features = collect(m, rows, catalogue ?? new Map(), near);
     m.getSource<GeoJSONSource>("gazetteer")?.setData({
       type: "FeatureCollection",
       features,

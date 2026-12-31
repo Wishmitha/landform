@@ -1,9 +1,0 @@
-SELECT DISTINCT ?item ?id ?iso ?pos ?pop ?date WHERE {
-  ?r pr:P248 wd:SOURCE .
-  ?s prov:wasDerivedFrom ?r; a wikibase:BestRank; ps:P1082 ?pop; pq:P585 ?date .
-  ?item p:P1082 ?s; wdt:P1566 ?id; wdt:P625 ?pos; wdt:P17/wdt:P297 ?iso .
-  VALUES ?type { wd:Q3957 wd:Q515 wd:Q532 wd:Q12813115 }
-  ?item wdt:P31 ?type .
-  FILTER(YEAR(?date)>=2020 && YEAR(?date)<=2025)
-  FILTER NOT EXISTS { ?s pq:P518 ?part }
-}

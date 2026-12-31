@@ -83,10 +83,28 @@ try {
       /Map point\s+Coordinates\s*-?[\d.]+°, -?[\d.]+°\s+Elevation\s*-?[\d,.]+ m/,
     );
     const box = await page.locator(".point-popup").boundingBox();
-    assert(box.y >= 0 && box.y + box.height <= page.viewportSize().height);
+    // Tall articles extend into the scrollable page. Short panels should fit.
+    const available =
+      box.height >
+      (await page.locator("#map").evaluate((el) => el.clientHeight)) - 8
+        ? await page.evaluate(() => document.documentElement.scrollHeight)
+        : page.viewportSize().height;
+    assert(
+      box.y >= 0 && box.y + box.height <= available + 1,
+      JSON.stringify({ box, available }),
+    );
+    if (name === "Paris" || name === "Galle") {
+      const details = await panel
+        .locator("details")
+        .filter({ hasText: "Population" })
+        .textContent();
+      assert.match(details, /2025 · GUPPD/);
+      assert.match(details, /urban settlement projection/);
+      assert(details.includes(name === "Paris" ? "9,860,171" : "204,444"));
+    }
     if (name === "Galle") {
       assert.match(text, /Galle District/);
-      assert.match(text, /Population\s*346,263/);
+      assert.match(text, /Population\s*204,444/);
       assert.match(text, /Galle · City/);
       if (await panel.locator(".point-article").count()) {
         const before = requests;

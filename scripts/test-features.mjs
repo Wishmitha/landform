@@ -85,13 +85,19 @@ try {
     ["none", "none", "none", ""],
   );
   await p.getByLabel("Layers", { exact: true }).click();
+  if (await p.locator(".maplibregl-popup-close-button").count())
+    await p.locator(".maplibregl-popup-close-button").click();
   await p.setViewportSize({ width: 390, height: 844 });
   await p.locator(".symbols summary").click();
   await p.screenshot({ path: "/tmp/legend.png" });
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 390);
   assert(all.some((r) => r.icon === "peak" && r.caption.includes(" m")));
   assert(all.some((r) => r.icon.startsWith("capital")));
-  assert(all.some((r) => r.icon === "pop6" && r.detail.includes("unknown")));
+  assert(
+    all.some(
+      (r) => r.icon === "pop6" && r.detail.includes("Population unavailable"),
+    ),
+  );
   assert(all.some((r) => r.icon === "fall" && r.caption === r.name));
   assert(
     all.some(
