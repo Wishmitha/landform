@@ -128,7 +128,7 @@ export const style: StyleSpecification = {
       type: "geojson",
       data: { type: "FeatureCollection", features: [] },
       attribution:
-        '<a href="/features/credits.html" target="_blank">GUPPD · GeoNames · Natural Earth · Wikidata</a>',
+        '<a href="/features/credits.html" target="_blank">UN WUP · GeoNames · Natural Earth · Wikidata</a>',
     },
     divisions: {
       type: "geojson",

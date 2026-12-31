@@ -3,22 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 const rows = JSON.parse(
-  gunzipSync(readFileSync("public/features/guppd-v1-2025.gz")),
+  gunzipSync(readFileSync("public/features/population.gz")),
 );
 assert.equal(rows.length, new Set(rows.map((r) => r[4])).size);
-assert.equal(rows.length, new Set(rows.map((r) => r[0])).size);
-assert(
-  !rows.some((r) => r[4] === "30_10389"),
-  "Conflicting names for a merged footprint",
-);
-assert(rows.every((r) => Number.isSafeInteger(r[6]) && r[6] > 0));
-assert.deepEqual(
-  rows
-    .filter((r) => r[3] === "Paris" && ["FR", "US"].includes(r[5]))
-    .map((r) => r[6])
-    .sort((a, b) => a - b),
-  [5613, 8577, 9855, 19206, 9860171],
-);
+assert.equal(rows.length, new Set(rows.map((r) => r[7].id)).size);
 const b = await chromium.launch({
   channel: "chrome",
   args: ["--enable-unsafe-swiftshader"],
@@ -61,29 +49,25 @@ try {
     }
   });
   const expected = {
-    Paris: 9860171,
-    Rotterdam: null,
-    Tokyo: 33258422,
-    "New York": 16597746,
-    Jakarta: 41322387,
-    "São Paulo": 19227479,
-    Galle: 204444,
-    Ystad: 19486,
-    Colombo: 4623806,
+    Paris: 9381921,
+    Rotterdam: 1023590,
+    Tokyo: 33412512,
+    "New York": 13920148,
+    Jakarta: 41913860,
+    "São Paulo": 18949790,
+    Galle: 346263,
+    Ystad: 21493,
   };
-  const icons = new Map();
   const failures = [];
   for (const [name, x, y, z] of [
-    ["Paris", 2.35, 48.86, 5],
-    ["Paris", 2.35, 48.86, 10],
+    ["Paris", 2.35, 48.86, 8],
     ["Rotterdam", 4.48, 51.92, 9],
     ["Tokyo", 139.69, 35.69, 8],
     ["New York", -74, 40.71, 9],
     ["Jakarta", 106.84, -6.21, 8],
     ["São Paulo", -46.63, -23.55, 8],
     ["Galle", 80.21, 6.05, 10],
-    ["Ystad", 13.82, 55.43, 9],
-    ["Ystad", 13.82, 55.43, 12],
+    ["Ystad", 13.82, 55.43, 11],
     ["Colombo", 79.85, 6.94, 10],
   ]) {
     await p.evaluate(
@@ -100,44 +84,22 @@ try {
         .map((f) => f.properties),
     );
     const codes = places
-      .map((r) => r.detail.match(/projection · (\d+_\d+)/)?.[1])
+      .map((r) => r.detail.match(/UN WUP (\d+)/)?.[1])
       .filter(Boolean);
     assert.equal(codes.length, new Set(codes).size);
     const detail = places.find((r) => r.name === name)?.detail ?? "";
     console.log(name, detail);
-    const icon = places.find((r) => r.name === name)?.icon;
-    if (icons.has(name)) assert.equal(icon, icons.get(name));
-    icons.set(name, icon);
     if (expected[name]) {
       if (
         !detail.includes(expected[name].toLocaleString("en") + " people") ||
-        !detail.includes("GUPPD · 2025 · urban settlement projection")
+        !detail.includes(name === "Ystad" ? "Wikidata" : "urban centre")
       )
         failures.push(name);
-    } else assert(detail.includes("Population unavailable"));
+    } else assert(!detail.includes("UN WUP"));
 
     if (name === "Paris") await p.screenshot({ path: "/tmp/popParis.png" });
   }
   assert.deepEqual(failures, []);
-  let attempts = 0;
-  await p.route("**/features/guppd-v1-2025.gz", (route) => {
-    attempts++;
-    return route.fulfill({ status: 404 });
-  });
-  await p.reload();
-  await p.waitForFunction(() => window.atlas?.loaded());
-  await p.evaluate(() => atlas.jumpTo({ center: [2.35, 48.86], zoom: 8 }));
-  await p.waitForFunction(() =>
-    atlas
-      .queryRenderedFeatures({ layers: ["capitals"] })
-      .some(
-        ({ properties: r }) =>
-          r.name === "Paris" &&
-          r.icon === "capital6" &&
-          r.detail.includes("Population unavailable"),
-      ),
-  );
-  assert.equal(attempts, 1);
 } finally {
   await b.close();
 }

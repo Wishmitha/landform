@@ -261,7 +261,7 @@ export function PointPanel({
                   {f.scope}
                 </details>
               ) : (
-                <Detail label="Population" value="unavailable" />
+                <Detail label="Population" value="Unknown" />
               )}
             </>
           )}
