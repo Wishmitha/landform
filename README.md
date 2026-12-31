@@ -170,11 +170,13 @@ Click or tap a map point and choose **Elevation profile**, then select the other
 
 Click the moving **+** or tap the confirmed line to add up to 20 intermediate waypoints. Drag a handle to reshape the line, or select it and choose **Remove waypoint**. A and B stay fixed. Consecutive points must be at least one metre apart. Elevation updates after releasing a handle.
 
-Profiles start at 100 samples. Use **−** and **+** to choose 50, 100, 200, 500, 1,000, 2,000 or 5,000 points across the entire route. This changes chart detail without moving the map line or improving the underlying DEM accuracy. Switching elevation modes keeps the selected count. A straight profile keeps equal spacing. Edited profiles divide the intervals approximately in proportion to each great-circle leg’s length, including both endpoints and each waypoint once. The horizontal axis shows cumulative distance. Minima and maxima describe those samples only. The profile checks OpenFreeMap water polygons first and shows mapped water at 0 m by convention, including high lakes. The profile does not use the bathymetry layer. Negative land elevations come directly from the same Mapterhorn DEM as point inspection.
+Profiles start at 100 samples. Use **−** and **+** to choose 50, 100, 200, 500, 1,000, 2,000 or 5,000 points across the entire route. This changes chart detail without moving the map line or improving the underlying DEM accuracy. Switching elevation modes keeps the selected count. A straight profile keeps equal spacing. Edited profiles divide the intervals approximately in proportion to each great-circle leg’s length, including both endpoints and each waypoint once. The horizontal axis shows cumulative distance. Minima and maxima describe those samples only. The profile checks OpenFreeMap water polygons first. Dry land, including depressions, retains Mapterhorn elevations. Ocean beds use negative GEBCO depths. Lake beds subtract matched depth from an estimated local surface. The surface is the median of nonzero Mapterhorn readings within each contiguous lake crossing. Rivers use local readings so they can slope. Nearby bank elevations within 250 m can supply an estimate where inland DEM values are missing or zero. DEM smoothing, different reference levels, sampling interval and changing lake levels limit accuracy.
 
-Each stage uses up to four concurrent tile reads and the finest zoom fitting a 24-tile budget (up to z14 for water and z12 for terrain). Long profiles use coarser tiles and can miss small islands, lakes and narrow peaks. Failed tiles and samples beyond Web Mercator coverage leave gaps. The map line is clipped to the projection's latitude range.
+Water colours follow depth below each surface. Unknown beds remain gaps with blue surface marks wherever the surface is available. Short intervals under 2 km within a single detailed mask tile can also show a river centreline crossing as a dot without assigning width or depth. Narrow channels and crossings at tile edges can be missed. Relative zero and extrema use only valid terrain and bed heights. An entirely unmeasured bed has no relative baseline. The profile shares the numeric cache and limits bathymetry to 24 blocks, selecting coarser overviews on long routes. A coarse reading can differ from a full-resolution point inspection.
 
-With Vite running at localhost:5173 and Chrome installed, run `node scripts/test-profile.mjs` for live tile, missing-data, desktop and touch checks.
+The water mask and terrain stages each use up to four concurrent tile reads and the finest zoom fitting a 24-tile budget (up to z14 for water and z12 for terrain). Numeric bathymetry uses the map’s shared six-slot queue. Long profiles use coarser tiles and can miss small islands, lakes and narrow peaks. Failed tiles and samples beyond Web Mercator coverage leave gaps. The map line is clipped to the projection's latitude range.
+
+With Vite running at localhost:5173 and Chrome installed, run `node scripts/test-profile.mjs` for live tile, missing-data, desktop and touch checks. Run `node scripts/test-profile-water.mjs` with the full local assets for depth and fallback checks.
 
 ### Editing administrative rules
 
@@ -198,7 +200,7 @@ Configuration cannot supply missing geometry. No data rebuild is needed for disp
 
 ## Optional bathymetry on dev
 
-**Educational atlas only. Never use this for navigation.** The Bathymetry switch restores flat water and hides undersea markers. Click water for a positive depth relative to the stated datum. The marker value refers to the feature location, which can differ from the clicked point. Blank coverage means unknown. Water stays at zero in elevation profiles.
+**Educational atlas only. Never use this for navigation.** The Bathymetry switch restores flat water and hides undersea markers. Click water for a positive depth relative to the stated datum. The marker value refers to the feature location, which can differ from the clicked point. Blank coverage means unknown. The display switch does not change profile sampling.
 
 ### Prepare locally
 

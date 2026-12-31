@@ -107,6 +107,7 @@ try {
   assert(everest.max > 8000 && everest.min < everest.max);
   const flat = await testPath("Badwater", [-116.828, 36.23], [-116.835, 36.23]);
   assert(flat.max < 0 && flat.water === 0);
+  const hasDepth = await p.evaluate(() => !!atlas.getLayer("bathymetry"));
   for (const [a, b] of [
     [
       [-142, 0],
@@ -123,7 +124,8 @@ try {
   ]) {
     const r = await testPath("Water", a, b);
     assert.equal(r.water, 100);
-    assert.equal(r.max, 0);
+    if (hasDepth) assert(a[0] === 6.55 ? r.min > 0 && r.max < 372 : r.max < 0);
+    else assert.equal(r.valid, 0);
   }
   const coast = await testPath("Sea to land", [80.2, 5.98], [80.2, 6.14]);
   const back = await testPath("Land to sea", [80.2, 6.14], [80.2, 5.98]);
@@ -495,7 +497,8 @@ try {
   await graph.waitFor({ timeout: 20000 });
   assert.equal(await toggle.getAttribute("title"), "Relative elevation");
   assert.equal(await counter.innerText(), "100 pts");
-  await toggle.tap();
+  if (hasDepth) await toggle.tap();
+  else assert(await toggle.isDisabled());
   await up.tap();
   await up.tap();
   await down.tap();
@@ -506,7 +509,8 @@ try {
   await graph.waitFor({ timeout: 20000 });
   assert.equal(await graph.getAttribute("aria-valuemax"), "4999");
   assert.equal(await counter.innerText(), "5,000 pts");
-  assert.deepEqual(await ticks(), ["0 m"]);
+  assert((await ticks()).includes("0 m"));
+  if (hasDepth) assert((await ticks()).some((t) => parseFloat(t) > 1000));
   await graph.tap();
   await p.waitForTimeout(500);
   await p.screenshot({ path: "/tmp/lf-profile-mobile.png" });
@@ -571,7 +575,8 @@ try {
   await graph.waitFor({ timeout: 20000 });
   assert.equal(await graph.getAttribute("aria-valuemax"), "4999");
   assert(Math.abs((await elementCenter(handles.first()))[1] - ty + 60) < 2);
-  assert.deepEqual(await ticks(), ["0 m"]);
+  assert((await ticks()).includes("0 m"));
+  if (hasDepth) assert((await ticks()).some((t) => parseFloat(t) > 1000));
   assert.equal(await p.locator(".point-popup").count(), 0);
   await handles.first().tap();
   await p

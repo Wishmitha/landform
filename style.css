@@ -791,6 +791,10 @@ footer span {
 }
 .profile-plot output {
   top: -6px;
+  width: max-content;
+  max-width: min(100%, 375px);
+  white-space: normal;
+  line-height: 1.35;
   background: #173e38;
   color: white;
   padding: 4px 7px;

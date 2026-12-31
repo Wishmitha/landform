@@ -1,5 +1,6 @@
 import gl from "maplibre-gl";
-import type { Polygon } from "geojson";
+import { profileDepths, type Water, type DepthReading } from "./bathymetry";
+import type { Polygon, Position } from "geojson";
 import { elevationTile } from "./atlas";
 import { contains } from "./boundaries";
 import { atlasTile, km } from "./nearby";
@@ -12,6 +13,10 @@ export type Sample = {
   distance: number;
   elevation?: number;
   water?: boolean;
+  body?: Water;
+  surface?: number;
+  depth?: DepthReading;
+  riverCrossing?: number; // fraction along the following interval
   segment?: number;
 };
 
@@ -133,7 +138,11 @@ function groups(samples: Sample[], maxZoom: number) {
   }
 }
 
-const waterCache = new Map<string, Polygon[]>();
+type Mask = {
+  polygons: { polygon: Polygon; body: Water }[];
+  rivers: Position[][];
+};
+const waterCache = new Map<string, Mask>();
 async function waterPolygons(
   z: number,
   x: number,
@@ -143,18 +152,36 @@ async function waterPolygons(
   const key = [z, x, y].join("/");
   const cached = waterCache.get(key);
   if (cached) return cached;
-  const layer = (await atlasTile(z, x, y, signal)).layers.water;
-  const polygons: Polygon[] = [];
+  const { water: layer, waterway } = (await atlasTile(z, x, y, signal)).layers;
+  const polygons: Mask["polygons"] = [];
   for (let i = 0; i < (layer?.length ?? 0); i++) {
-    const g = layer.feature(i).toGeoJSON(x, y, z).geometry;
-    if (g.type === "Polygon") polygons.push(g);
+    const f = layer.feature(i);
+    const body: Water = {
+      class: String(f.properties.class),
+      id: typeof f.properties.id === "number" ? f.properties.id : undefined,
+    };
+    const g = f.toGeoJSON(x, y, z).geometry;
+    if (g.type === "Polygon") polygons.push({ polygon: g, body });
     else if (g.type === "MultiPolygon")
       for (const coordinates of g.coordinates)
-        polygons.push({ type: "Polygon", coordinates });
+        polygons.push({ polygon: { type: "Polygon", coordinates }, body });
   }
+  const priority = (body: Water) =>
+    body.class === "river" ? 0 : body.class === "ocean" ? 2 : 1;
+  polygons.sort((a, b) => priority(a.body) - priority(b.body));
+  const rivers: Position[][] = [];
+  if (z >= 10)
+    for (let i = 0; i < (waterway?.length ?? 0); i++) {
+      const f = waterway.feature(i);
+      if (f.properties.class !== "river") continue;
+      const g = f.toGeoJSON(x, y, z).geometry;
+      if (g.type === "LineString") rivers.push(g.coordinates);
+      if (g.type === "MultiLineString") rivers.push(...g.coordinates);
+    }
+  const mask = { polygons, rivers };
   if (waterCache.size >= 24) waterCache.delete(waterCache.keys().next().value!);
-  waterCache.set(key, polygons);
-  return polygons;
+  waterCache.set(key, mask);
+  return mask;
 }
 
 async function batch(
@@ -179,6 +206,70 @@ async function batch(
   signal.throwIfAborted();
 }
 
+// A centreline crossing marks a narrow river between two land samples.
+// It has no implied width or bed and never changes the sampled heights.
+function crossing(a: gl.LngLat, b: gl.LngLat, lines: Position[][]) {
+  const dx = b.lng - a.lng,
+    dy = b.lat - a.lat;
+  if (Math.abs(dx) > 180) return;
+  for (const line of lines)
+    for (let i = 1; i < line.length; i++) {
+      const [x, y] = line[i - 1],
+        ex = line[i][0] - x,
+        ey = line[i][1] - y;
+      if (
+        Math.max(x, line[i][0]) < Math.min(a.lng, b.lng) ||
+        Math.min(x, line[i][0]) > Math.max(a.lng, b.lng) ||
+        Math.max(y, line[i][1]) < Math.min(a.lat, b.lat) ||
+        Math.min(y, line[i][1]) > Math.max(a.lat, b.lat)
+      )
+        continue;
+      const det = dx * ey - dy * ex;
+      if (!det) continue;
+      const t = ((x - a.lng) * ey - (y - a.lat) * ex) / det,
+        u = ((x - a.lng) * dy - (y - a.lat) * dx) / det;
+      if (t >= 0 && t < 1 && u >= 0 && u <= 1) return t;
+    }
+}
+
+// Level each contiguous lake crossing independently. Rivers retain local slope.
+// Disregard zero-filled inland DEM pixels. Only nearby banks can fill short gaps.
+function inlandSurfaces(samples: Sample[]) {
+  for (let i = 0; i < samples.length; ) {
+    const s = samples[i++],
+      body = s.body;
+    if (!body || body.class === "ocean") continue;
+    const start = i - 1;
+    const lake = body.class === "lake" || body.class === "reservoir";
+    if (lake)
+      while (
+        i < samples.length &&
+        samples[i].body?.class === body.class &&
+        samples[i].body?.id === body.id
+      )
+        i++;
+    const run = samples.slice(start, i);
+    const heights = run
+      .flatMap((v) => (v.surface ? [v.surface] : []))
+      .sort((a, b) => a - b);
+    const median = heights[Math.floor(heights.length / 2)];
+    for (const v of run) {
+      if (median != null) {
+        v.surface = median;
+        continue;
+      }
+      v.surface = undefined;
+      const banks = [samples[start - 1], samples[i]].filter(
+        (n) =>
+          n?.water === false &&
+          n.elevation != null &&
+          Math.abs(n.distance - v.distance) < 250,
+      );
+      if (banks.length) v.surface = Math.min(...banks.map((n) => n.elevation!));
+    }
+  }
+}
+
 export async function sampleProfile(
   path: Sample[],
   controller: AbortController,
@@ -191,10 +282,11 @@ export async function sampleProfile(
   }));
   const { signal } = controller;
   // Yield during dense polygon checks, including when every tile is cached.
+  const order = new Map(samples.map((s, i) => [s, i]));
   let sliceStart = performance.now();
   // Confirm water geometrically. Neither negative heights nor DEM errors imply water.
   await batch(samples, 14, signal, async (z, tile) => {
-    const polygons = await waterPolygons(z, tile.x, tile.y, signal);
+    const { polygons, rivers } = await waterPolygons(z, tile.x, tile.y, signal);
     for (const { sample } of tile.samples) {
       if (performance.now() - sliceStart > 10) {
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -202,26 +294,52 @@ export async function sampleProfile(
         sliceStart = performance.now();
       }
       const { lng, lat } = sample.point.wrap();
-      sample.water = polygons.some((p) =>
-        contains(p, lng === 180 ? -180 : lng, lat),
-      );
-      if (sample.water) sample.elevation = 0;
+      sample.body = polygons.find(({ polygon }) =>
+        contains(polygon, lng === 180 ? -180 : lng, lat),
+      )?.body;
+      sample.water = !!sample.body;
+      if (sample.body?.class === "ocean") sample.surface = 0;
     }
-  });
-  await batch(
-    samples.filter((s) => s.water === false),
-    12,
-    signal,
-    async (z, tile) => {
-      const read = await elevationTile(z, tile.x, tile.y, controller);
-      for (const { sample, u, v } of tile.samples) {
-        try {
-          sample.elevation = read(u, v);
-        } catch {
-          /* No value for this pixel. */
-        }
+    if (rivers.length)
+      for (let i = 1; i < tile.samples.length; i++) {
+        const a = tile.samples[i - 1].sample,
+          b = tile.samples[i].sample;
+        if (
+          !a.water &&
+          !b.water &&
+          samples[order.get(a)! + 1] === b &&
+          b.distance - a.distance < 2000
+        )
+          a.riverCrossing = crossing(a.point.wrap(), b.point.wrap(), rivers);
       }
-    },
-  );
+  });
+  const water = samples.filter((s) => s.water);
+  const [depths] = await Promise.all([
+    water.length
+      ? profileDepths(water, signal)
+      : new Map<number, DepthReading>(),
+    batch(
+      samples.filter((s) => s.water != null && s.body?.class !== "ocean"),
+      12,
+      signal,
+      async (z, tile) => {
+        const read = await elevationTile(z, tile.x, tile.y, controller);
+        for (const { sample, u, v } of tile.samples) {
+          try {
+            if (sample.water) sample.surface = read(u, v);
+            else sample.elevation = read(u, v);
+          } catch {
+            /* Missing DEM pixel */
+          }
+        }
+      },
+    ),
+  ]);
+  inlandSurfaces(samples);
+  water.forEach((s, i) => {
+    s.depth = depths.get(i);
+    if (s.depth && s.surface != null)
+      s.elevation = Math.round((s.surface - s.depth.depth) * 10) / 10;
+  });
   return samples;
 }

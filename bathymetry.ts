@@ -65,7 +65,7 @@ type Grid = {
   levels: string[];
 };
 type Manifest = { version: number; size: number; grids: Grid[] };
-type Water = { class?: string; id?: number };
+export type Water = { class?: string; id?: number };
 export type DepthReading = {
   depth: number;
   source: string;
@@ -218,11 +218,9 @@ export async function sampleDepth(
   if (!m) return;
   const g = owner(m, water);
   if (!g) return;
-  const x = Math.floor(
-    (((((point.lng + 180) % 360) + 360) % 360) - 180 - g.west) / g.dx,
-  );
-  const y = Math.floor((g.north - point.lat) / g.dy);
-  if (x < 0 || y < 0 || x >= g.w || y >= g.h) return;
+  const cell = gridCell(g, point);
+  if (!cell) return;
+  const { x, y } = cell;
   const tile = await block(
     g,
     0,
@@ -231,8 +229,95 @@ export async function sampleDepth(
     m.size,
     signal,
   );
-  if (!tile) return;
-  const index = (y % m.size) * tile.width + (x % m.size);
+  if (tile) return reading(g, tile, x, y, m.size);
+}
+
+function gridCell(g: Grid, point: gl.LngLat) {
+  const x = Math.floor(
+    (((((point.lng + 180) % 360) + 360) % 360) - 180 - g.west) / g.dx,
+  );
+  const y = Math.floor((g.north - point.lat) / g.dy);
+  if (x < 0 || y < 0 || x >= g.w || y >= g.h) return;
+  return { x, y };
+}
+
+// Keep short routes at native resolution. On long crossings use the finest
+// overview that fits the block budget, reading each block only once.
+export async function profileDepths(
+  points: { point: gl.LngLat; body?: Water }[],
+  signal: AbortSignal,
+) {
+  const results = new Map<number, DepthReading>();
+  const m = await manifest();
+  if (!m) return results;
+  const cells = points.flatMap(({ point, body }, index) => {
+    const g = body && owner(m, body);
+    if (!g) return [];
+    const cell = gridCell(g, point);
+    return cell ? [{ g, index, ...cell }] : [];
+  });
+  const size = m.size;
+  for (let overview = 0; ; overview++) {
+    signal.throwIfAborted();
+    const jobs = new Map<
+      string,
+      {
+        g: Grid;
+        level: number;
+        col: number;
+        row: number;
+        items: { x: number; y: number; index: number }[];
+      }
+    >();
+    for (const { g, index, x, y } of cells) {
+      const level = Math.min(overview, g.levels.length - 1),
+        factor = 2 ** level;
+      const col = Math.floor(x / factor / size),
+        row = Math.floor(y / factor / size);
+      const key = g.key + "/" + col + "/" + row;
+      let job = jobs.get(key);
+      if (!job) jobs.set(key, (job = { g, level, col, row, items: [] }));
+      job.items.push({
+        x: Math.floor(x / factor),
+        y: Math.floor(y / factor),
+        index,
+      });
+    }
+    if (
+      jobs.size > 24 &&
+      overview < Math.max(...m.grids.map((g) => g.levels.length - 1))
+    )
+      continue;
+    await Promise.all(
+      [...jobs.values()]
+        .slice(0, 24)
+        .map(async ({ g, level, col, row, items }) => {
+          try {
+            const tile = await block(g, level, col, row, size, signal);
+            if (!tile) return;
+            for (const { x, y, index } of items) {
+              const v = reading(g, tile, x, y, size);
+              if (v) results.set(index, v);
+            }
+          } catch {
+            signal.throwIfAborted();
+          }
+        }),
+    );
+    signal.throwIfAborted();
+    return results;
+  }
+}
+
+function reading(
+  g: Grid,
+  tile: CellBlock,
+  x: number,
+  y: number,
+  size: number,
+): DepthReading | undefined {
+  const index = (y % size) * tile.width + (x % size);
+  if (x % size >= tile.width || index >= tile.count) return;
   const v = tile.values.getInt16(index * 2, true);
   if (v === -32768 || v >= 0) return;
   const depth = -v / g.scale;
