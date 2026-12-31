@@ -1,3 +1,4 @@
+import { inlandSurfaces } from "./profileWater";
 import gl from "maplibre-gl";
 import { profileDepths, type Water, type DepthReading } from "./bathymetry";
 import type { Polygon, Position } from "geojson";
@@ -230,44 +231,6 @@ function crossing(a: gl.LngLat, b: gl.LngLat, lines: Position[][]) {
         u = ((x - a.lng) * dy - (y - a.lat) * dx) / det;
       if (t >= 0 && t < 1 && u >= 0 && u <= 1) return t;
     }
-}
-
-// Level each contiguous lake crossing independently. Rivers retain local slope.
-// Disregard zero-filled inland DEM pixels. Only nearby banks can fill short gaps.
-function inlandSurfaces(samples: Sample[]) {
-  for (let i = 0; i < samples.length; ) {
-    const s = samples[i++],
-      body = s.body;
-    if (!body || body.class === "ocean") continue;
-    const start = i - 1;
-    const lake = body.class === "lake" || body.class === "reservoir";
-    if (lake)
-      while (
-        i < samples.length &&
-        samples[i].body?.class === body.class &&
-        samples[i].body?.id === body.id
-      )
-        i++;
-    const run = samples.slice(start, i);
-    const heights = run
-      .flatMap((v) => (v.surface ? [v.surface] : []))
-      .sort((a, b) => a - b);
-    const median = heights[Math.floor(heights.length / 2)];
-    for (const v of run) {
-      if (median != null) {
-        v.surface = median;
-        continue;
-      }
-      v.surface = undefined;
-      const banks = [samples[start - 1], samples[i]].filter(
-        (n) =>
-          n?.water === false &&
-          n.elevation != null &&
-          Math.abs(n.distance - v.distance) < 250,
-      );
-      if (banks.length) v.surface = Math.min(...banks.map((n) => n.elevation!));
-    }
-  }
 }
 
 export async function sampleProfile(

@@ -22,6 +22,7 @@ try {
     ["Caspian", [51, 42], [51.05, 42], 11],
     ["Bern", [7.45, 46.94], [7.45, 46.96], 13],
     ["Tanganyika", [29.6, -5.5], [29.62, -5.5], 13],
+    ["Coast", [80.2, 5.98], [80.2, 6.14], 10],
     ["Island", [80.74, 5.88], [80.74, 9.89], 6],
   ];
   for (const [tag, a, b, z] of routes) {
@@ -108,7 +109,7 @@ try {
     await graph.waitFor({ timeout: 20000 });
     const toggle = p.getByLabel("Relative elevation", { exact: true });
     if (tag === "Bern" || tag === "Tanganyika") {
-      assert.equal(await graph.locator('path[stroke="#428eb6"]').count(), 0);
+      assert(await graph.locator('path[stroke="#428eb6"]').count());
       assert(await graph.locator('path[fill^="url"]').count());
       assert.equal(await graph.locator("polyline").count(), 1);
       const stats = await p.locator(".profile-stats").innerText();
@@ -166,7 +167,14 @@ try {
         .locator(".profile-chart")
         .screenshot({ path: "/tmp/lf-rel-" + tag + ".png" });
     }
-    if (tag === "Trench" || tag === "Titicaca") {
+    if (tag === "Coast") {
+      assert.match(
+        await p.locator(".profile-note").innerText(),
+        /Interpolated seabed/,
+      );
+      assert.equal(await graph.locator("polyline").count(), 1);
+    }
+    if (["Trench", "Titicaca", "Tanganyika", "Bern"].includes(tag)) {
       for (const n of [50, 100, 200, 500, 1000, 2000, 5000]) {
         await p
           .getByLabel(
@@ -180,6 +188,12 @@ try {
               ?.getAttribute("aria-valuemax") === String(n - 1),
           n,
         );
+        if (tag === "Bern" || tag === "Tanganyika") {
+          assert.equal(await graph.locator("polyline").count(), 1);
+          assert(
+            await graph.locator('path[fill^="url(#profile-depth"]').count(),
+          );
+        }
         await graph.press("Home");
         assert.equal(await graph.getAttribute("aria-valuetext"), reading);
         await p.getByLabel("Absolute elevation", { exact: true }).click();

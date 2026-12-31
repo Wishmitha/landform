@@ -1,3 +1,4 @@
+import { illustrative, plottedSamples } from "./profileWater";
 import { editRoute, lineCoordinates } from "./waypoints";
 import { useEffect, useMemo, useRef, useState } from "react";
 import gl from "maplibre-gl";
@@ -27,16 +28,6 @@ function distance(m: number, total: number) {
     ? Number(m.toFixed(total < 10 ? 2 : 1)) + " m"
     : Number((m / 1000).toFixed(total < 10000 ? 2 : 1)) + " km";
 }
-function illustrative(s: Sample) {
-  return (
-    s.water &&
-    s.body?.class !== "ocean" &&
-    s.surface != null &&
-    !s.depth &&
-    s.elevation == null
-  );
-}
-
 function Chart({
   samples,
   map,
@@ -68,19 +59,20 @@ function Chart({
     const total = samples.at(-1)!.distance;
     const values = samples.flatMap((s) => s.elevation ?? []);
     const surfaces = samples.flatMap((s) => s.surface ?? []);
-    if (!values.length && !surfaces.length) return;
+    if (!values.length && !surfaces.length && !samples.some((s) => s.water))
+      return;
     const min = values.length ? Math.min(...values) : 0,
       max = values.length ? Math.max(...values) : 0;
     // Only the SVG geometry sees a synthetic elevation. Keep cached samples,
     // statistics, hover readings and the relative reference independent of it.
-    const plotted = samples.map((s) => {
-      if (!illustrative(s)) return s;
-      const surface = s.surface!;
-      return {
-        ...s,
-        elevation: surface - Math.max(1, Math.min(25, surface / 4)),
-      };
-    });
+    const plotted = plottedSamples(samples);
+    const interpolated = plotted.map(
+      (s, i) =>
+        s.body?.class === "ocean" &&
+        s.elevation != null &&
+        samples[i].elevation == null,
+    );
+    const gaps: string[] = [];
     const hasIllustration = samples.some(illustrative);
     const reference =
       !values.length && hasIllustration ? Math.min(...surfaces) : min;
@@ -107,11 +99,15 @@ function Chart({
       if (h != null) {
         if (prev?.elevation == null) runs.push([]);
         const run = runs.at(-1)!;
+        if (prev?.water && prev.elevation == null)
+          run.push(edge(i, i - 1) + "," + y(s.water ? h : (prev.surface ?? h)));
         if (s.water && prev?.water === false)
           run.push(edge(i, i - 1) + "," + y(s.surface!));
         run.push(x(i) + "," + y(h));
         if (s.water && next?.water === false)
           run.push(edge(i, i + 1) + "," + y(s.surface!));
+        if (next?.water && next.elevation == null)
+          run.push(edge(i, i + 1) + "," + y(s.water ? h : (next.surface ?? h)));
         if (s.riverCrossing != null && next?.elevation != null) {
           const t = s.riverCrossing;
           const px = x(i) + t * (x(i + 1) - x(i));
@@ -119,11 +115,18 @@ function Chart({
           crossings.push(`M${px},${py}h0`);
         }
       }
-      if (!s.water || s.surface == null) return;
+      if (!s.water) return;
       const left = edge(i, i - 1),
-        right = edge(i, i + 1),
-        top = y(s.surface);
+        right = edge(i, i + 1);
+      // Hatching continues to the plot edge without implying a numeric bed.
       if (h == null) {
+        gaps.push(
+          `M${left},${s.surface == null ? 0 : y(s.surface)}H${right}V100H${left}Z`,
+        );
+      }
+      if (s.surface == null) return;
+      const top = y(s.surface);
+      if (h == null || illustrative(samples[i])) {
         const join = (other: Sample | undefined) =>
           other?.body?.class === s.body?.class && other?.surface != null
             ? (top + y(other.surface)) / 2
@@ -131,8 +134,8 @@ function Chart({
         strips.push(
           `M${left},${join(prev)}L${x(i)},${top} ${right},${join(next)}`,
         );
-        return;
       }
+      if (h == null) return;
       // One continuous subpath per bed. All runs with the same surface
       // share a gradient, regardless of distance or vertical display mode.
       const connected = (other: Sample | undefined) =>
@@ -196,6 +199,8 @@ function Chart({
       shapes,
       waterPaths,
       strip: strips.join(""),
+      gaps: gaps.join(""),
+      interpolated,
       crossings: crossings.join(""),
       unknown: samples.filter((s) => s.water && s.elevation == null).length,
       hasIllustration,
@@ -223,6 +228,8 @@ function Chart({
     shapes,
     waterPaths,
     strip,
+    gaps,
+    interpolated,
     crossings,
     unknown,
     hasWater,
@@ -241,6 +248,7 @@ function Chart({
         nearest = i;
     setIndex(nearest);
   }
+  const inferred = index != null && interpolated[index];
   const reading =
     sample &&
     [
@@ -259,16 +267,18 @@ function Chart({
                 : "Estimated surface " + sample.surface + " m (Mapterhorn)",
             sample.depth
               ? "Depth " + sample.depth.depth + " m"
-              : illustrative(sample)
-                ? "Depth unavailable — illustrative bed."
-                : "Depth unavailable",
+              : inferred
+                ? "Depth unavailable — interpolated seabed."
+                : illustrative(sample)
+                  ? "Depth unavailable — illustrative bed."
+                  : "Depth unavailable",
             sample.elevation != null
               ? (sample.body?.class === "ocean"
                   ? "Seabed "
                   : "Estimated bed ") +
                 sample.elevation +
                 " m"
-              : !illustrative(sample) && "Bed unavailable",
+              : !inferred && !illustrative(sample) && "Bed unavailable",
             sample.depth &&
               [
                 sample.depth.source,
@@ -380,6 +390,17 @@ function Chart({
                 ))}
               </linearGradient>
             ))}
+            {gaps && (
+              <pattern
+                id="profile-unknown"
+                patternUnits="userSpaceOnUse"
+                width={1.5}
+                height={10}
+              >
+                <rect width={1.5} height={10} fill={blues[0]} />
+                <path d="M0 10L1.5 0" stroke={blues[4]} strokeWidth={1} />
+              </pattern>
+            )}
           </defs>
           {[0, 33, 66, 99].map((i) => (
             <line key={i} x1={i} x2={i} y2={100} stroke="#d6ddd2" />
@@ -395,6 +416,7 @@ function Chart({
               }
             />
           ))}
+          {gaps && <path d={gaps} fill="url(#profile-unknown)" />}
           {waterPaths.map(({ path }, i) => (
             <path key={i} d={path} fill={"url(#profile-depth-" + i + ")"} />
           ))}
@@ -421,8 +443,8 @@ function Chart({
               d={strip}
               fill="none"
               stroke="#428eb6"
-              strokeWidth={3}
-              strokeLinecap="round"
+              strokeWidth={1.5}
+              strokeLinecap="butt"
             />
           )}
           {crossings && (
@@ -483,12 +505,11 @@ function Chart({
           </div>
         )}
         {samples.length.toLocaleString("en-US")} samples
-        {hasWater &&
-          (hasIllustration
-            ? " · Illustrative beds where depth is unavailable"
-            : unknown || crossings
-              ? " · Blue marks indicate unknown beds"
-              : " · Water depths from grids")}
+        {hasIllustration && " · Illustrative inland beds"}
+        {interpolated.some(Boolean) && " · Interpolated seabed"}
+        {gaps && " · Hatching = unknown bed"}
+        {crossings && " · River crossings"}
+        {hasWater && !unknown && !crossings && " · Water depths from grids"}
         <div className="route-hint">
           Tap the line to add a waypoint · Drag to move
         </div>
