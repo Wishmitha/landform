@@ -200,6 +200,8 @@ Configuration cannot supply missing geometry. No data rebuild is needed for disp
 
 ## Optional bathymetry on dev
 
+See the [R2 preview deployment guide](scripts/bathymetry/DEPLOY.md) for the audited snapshot, upload, CORS, validation and rollback.
+
 **Educational atlas only. Never use this for navigation.** The Bathymetry switch restores flat water and hides undersea markers. Click water for a positive depth relative to the stated datum. The marker value refers to the feature location, which can differ from the clicked point. Blank coverage means unknown. The display switch does not change profile sampling.
 
 ### Prepare locally
