@@ -1,3 +1,4 @@
+import { sampleDepth, method, type DepthReading } from "./bathymetry";
 import { useEffect, useState } from "react";
 import { ChartSpline, ExternalLink } from "lucide-react";
 import gl from "maplibre-gl";
@@ -29,6 +30,8 @@ const typeNames: Record<string, string> = {
   lake: "Lake",
   reservoir: "Reservoir",
   river: "River",
+  trench: "Ocean trench",
+  deep: "Named deep",
 };
 function featureType(f: Selection, reservoir = false) {
   if (f.capital) return "National Capital";
@@ -58,7 +61,7 @@ export function PointPanel({
   map: gl.Map;
   point: gl.LngLat;
   feature?: Selection;
-  water: boolean;
+  water?: { class?: string; id?: number };
   onProfile: () => void;
 }) {
   const [f, setFeature] = useState(feature);
@@ -79,6 +82,12 @@ export function PointPanel({
     city || summit || (f && ["river", "lake", "fall"].includes(f.kind));
   const target =
     f && km(x, y, f.x, f.y) > 0.005 ? new gl.LngLat(f.x, f.y) : undefined;
+  const marineFeature = f?.layer === "undersea";
+  const isDepth =
+    water &&
+    ["ocean", "lake", "reservoir"].includes(water.class ?? "") &&
+    !["river", "fall"].includes(f?.kind ?? "");
+  const [depth, setDepth] = useState<DepthReading | null>();
   const [reading, setReading] = useState(
     water ? "Water" : "Reading elevation…",
   );
@@ -92,6 +101,14 @@ export function PointPanel({
   useEffect(() => {
     const controller = new AbortController(),
       { signal } = controller;
+    if (isDepth)
+      sampleDepth(point, water, signal)
+        .then((v) => {
+          if (!signal.aborted) setDepth(v ?? null);
+        })
+        .catch(() => {
+          if (!signal.aborted) setDepth(null);
+        });
     const lookup = water
       ? Promise.resolve(undefined)
       : hierarchy(point, signal).catch(() => undefined);
@@ -190,6 +207,25 @@ export function PointPanel({
         <>
           <h3>{f.name}</h3>
           <div>{featureType(f, article?.reservoir)}</div>
+          {marineFeature && (
+            <>
+              <Detail label="Marker" value={coords(new gl.LngLat(f.x, f.y))} />
+              <Detail
+                label="Local grid depth"
+                value={
+                  f.depth
+                    ? f.depth.toLocaleString() + " m"
+                    : "Unavailable"
+                }
+              />
+              <div className="point-credit">
+                IHO-IOC GEBCO · {f.id} · {f.geometry} · representative location
+                {f.depth
+                  ? " · GEBCO 2026 · " + method(f.tid ?? 0) + " · not a maximum"
+                  : ""}
+              </div>
+            </>
+          )}
           {(summit || f.kind === "pass") && (
             <Detail
               label="Elevation"
@@ -278,10 +314,31 @@ export function PointPanel({
         <span>Coordinates</span>
         {coords(point)}
       </div>
-      <div className="point-row point-elevation">
-        <span>Elevation</span>
-        {reading}
-      </div>
+      {isDepth ? (
+        <>
+          <Detail
+            label="Water depth"
+            value={
+              depth === undefined
+                ? "Checking depth…"
+                : depth
+                  ? "≈ " + depth.depth.toLocaleString() + " m"
+                  : "Depth unavailable"
+            }
+          />
+          {depth && (
+            <div className="point-credit">
+              {depth.source} · {depth.method} · {depth.datum}
+              {depth.tid ? " · TID " + depth.tid : ""}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="point-row point-elevation">
+          <span>Elevation</span>
+          {reading}
+        </div>
+      )}
       {!water &&
         (area
           ? area.units.map(({ type, name }, i) => (

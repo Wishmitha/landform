@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Landform · Water depth sources</title>
+  <style>
+    body {
+      font: 16px/1.6 system-ui;
+      max-width: 46rem;
+      margin: 3em auto;
+      padding: 0 1em;
+      background: #fffef7;
+      color: #193d37;
+    }
+    h1,
+    h2 {
+      font-family: Georgia, serif;
+    }
+    a {
+      color: #145985;
+    }
+  </style>
+  <h1>Water depth</h1>
+  <p>
+    <strong
+      >Educational atlas only. Not for navigation or safety at sea.</strong
+    >
+    Depths are approximate metres down from the stated reference surface. Blank
+    water has no matched value. Colour and grid spacing do not establish
+    accuracy.
+  </p>
+  <h2>Oceans and connected seas</h2>
+  <p>
+    Landform derives and colours its own tiles from the public-domain
+    <a href="https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa"
+      >GEBCO Compilation Group (2026), GEBCO_2026 Grid</a
+    >, NERC EDS British Oceanographic Data Centre NOC. The 15 arc-second grid
+    uses WGS84 positions and nominal mean sea level. Some shallow sources use
+    other vertical datums. Survey-derived cells, predicted depths and
+    interpolated surfaces coexist. See the
+    <a
+      href="https://www.gebco.net/data-products-gridded-bathymetry-data/gebco2026-grid"
+      >Type Identifier (TID) table</a
+    >
+    and
+    <a
+      href="https://www.gebco.net/data-products/gridded-bathymetry/terms-of-use"
+      >terms of use</a
+    >. GEBCO does not endorse this adaptation.
+  </p>
+  <p>
+    Names and geometry from the
+    <a href="https://www.gebco.net/data-products/undersea-feature-names"
+      >IHO-IOC GEBCO Gazetteer of Undersea Feature Names</a
+    >, SCUFN, IHO DCDB and NOAA NCEI. Inverted triangles identify trenches and
+    named deeps. Source records from the
+    <a
+      href="https://www.arcgis.com/home/item.html?id=f09d579c68b84c5184fef1ac69ea7b24"
+      >official gazetteer service</a
+    >, <a href="https://www.gebco.net">www.gebco.net</a>. Marker depths are
+    local grid estimates at representative locations, not maximum soundings.
+  </p>
+  <h2>Inland water</h2>
+  <p>
+    <a href="https://www.ncei.noaa.gov/products/great-lakes-bathymetry"
+      >NOAA NCEI / National Geophysical Data Center, Great Lakes Bathymetry</a
+    >. Survey-based, interpolated historical grids for Superior, Michigan,
+    Huron, Erie and Ontario use each lake’s low-water datum. Water levels vary.
+    National Geophysical Data Center, NOAA grids accessed 31 December 2026
+    include <a href="https://doi.org/10.7289/V5B85627">Michigan (1996)</a>,
+    <a href="https://doi.org/10.7289/V5G15XS5">Huron (1999)</a>,
+    <a href="https://doi.org/10.7289/V5KS6PHK">Erie and St. Clair (1999)</a>,
+    <a href="https://doi.org/10.7289/V56H4FBH">Ontario (1999)</a>
+    and the draft Superior grid. Landform converts and tiles the depths.
+  </p>
+  <p>
+    Selected additional lakes and reservoirs use
+    <a href="https://doi.org/10.6084/m9.figshare.c.5243309.v1"
+      >GLOBathy v1, Khazaei et al. (2022)</a
+    >, CC0. These are modelled depth estimates below each lake’s own surface.
+    The
+    <a href="https://doi.org/10.1038/s41597-022-01132-9">methodology</a>
+    describes the limitations. Lake identifiers follow
+    <a href="https://www.hydrosheds.org/products/hydrolakes"
+      >HydroLAKES v1, Messager et al. (2016)</a
+    >, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+    Water masks use OpenFreeMap, OpenMapTiles and ©
+    <a href="https://www.openstreetmap.org/copyright"
+      >OpenStreetMap contributors</a
+    >.
+  </p>
+  <p>
+    Profiles use sea level for ocean surfaces and estimated local elevations for
+    inland water. Where inland depth is missing, profiles show an illustrative
+    bed excluded from statistics. Nearshore and short ocean gaps may be
+    interpolated for display. Hatching indicates an unknown bed.
+  </p>
+</html>

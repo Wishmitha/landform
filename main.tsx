@@ -1,3 +1,10 @@
+import {
+  underseaLayer,
+  connectDepth,
+  blues,
+  depths,
+  waterAt,
+} from "./bathymetry";
 import { Profile, type ProfileLine } from "./ElevationProfile";
 import { Locate } from "./Locate";
 import { connectLakes } from "./lakes";
@@ -40,6 +47,7 @@ function App() {
   const [boundaryStatus, notify] = useState("");
   const sides = useRef<(enabled: boolean) => void>(() => {});
   const refresh = useRef<() => void>(() => {});
+  const [depthReady, setDepthReady] = useState(false);
   const [zoom, scale] = useState(0);
   const [layers, set] = useState<Record<string, boolean>>({
     Contours: false,
@@ -72,6 +80,7 @@ function App() {
         renderWorldCopies: true,
         attributionControl: false,
       }));
+      connectDepth(m, setDepthReady);
       connectLakes(m);
       connectFeatures(m, () => report("Some feature data unavailable. Retry"));
       sides.current = sideLabels(m);
@@ -186,9 +195,7 @@ function App() {
             }}
             map={m}
             point={e.lngLat.wrap()}
-            water={
-              !!m.queryRenderedFeatures(e.point, { layers: ["water"] }).length
-            }
+            water={waterAt(m, e.point)}
             feature={featureAt(m, e.point)}
           />,
         );
@@ -227,11 +234,16 @@ function App() {
                 {key}
                 <input
                   type="checkbox"
-                  checked={layers[key] ?? true}
+                  disabled={key === "Bathymetry" && !depthReady}
+                  checked={
+                    key === "Bathymetry" && !depthReady
+                      ? false
+                      : (layers[key] ?? true)
+                  }
                   onChange={(e) => {
                     const enabled = e.target.checked;
                     if (key === "Feature labels")
-                      for (const l of featureLayers)
+                      for (const l of [...featureLayers, underseaLayer])
                         map.current?.setLayoutProperty(
                           l.id,
                           "text-field",
@@ -308,6 +320,28 @@ function App() {
             <span key={h}>{h < 0 ? `≤−${Math.abs(h)}` : h}</span>
           ))}
         </footer>
+        {depthReady && layers.Bathymetry !== false && (
+          <article className="depth-key">
+            <b>
+              Water depth <em>metres · includes modelled depths</em>
+            </b>
+            <div
+              style={{
+                background: "linear-gradient(to right," + blues.join(",") + ")",
+              }}
+            />
+            <footer>
+              {depths.map((v, i) => (
+                <span
+                  style={{ left: (i / (depths.length - 1)) * 100 + "%" }}
+                  key={v}
+                >
+                  {(i % 2 === 0 && i < 12) || i === depths.length - 1 ? v : ""}
+                </span>
+              ))}
+            </footer>
+          </article>
+        )}
         <div className="boundary-key">
           {lineKey.map(({ label, color, width, dash }) => (
             <span key={label}>

@@ -6,6 +6,7 @@ dist/
 
 # Local data preparation (public/admin and public/features are runtime assets)
 .boundary-cache/
+.population-cache/
 .venv/
 __pycache__/
 *.py[cod]
@@ -27,3 +28,7 @@ test-results/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local source archives and generated bathymetry (host separately)
+/.bathymetry-cache/
+/public/bathymetry/

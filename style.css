@@ -791,6 +791,10 @@ footer span {
 }
 .profile-plot output {
   top: -6px;
+  width: max-content;
+  max-width: min(100%, 375px);
+  white-space: normal;
+  line-height: 1.35;
   background: #173e38;
   color: white;
   padding: 4px 7px;
@@ -912,5 +916,36 @@ footer span {
   }
   #root:has(.profile-chart) {
     --chart-height: max(142px, 36dvh);
+  }
+}
+
+.depth-key {
+  margin-top: 10px;
+}
+.depth-key footer {
+  position: relative;
+  height: 14px;
+  font-size: 10px;
+}
+.depth-key footer span {
+  position: absolute;
+}
+@media (max-width: 760px) {
+  aside:has(.depth-key) + .symbols {
+    bottom: 246px;
+  }
+  aside:has(.depth-key) + .symbols div {
+    max-height: calc(100dvh - 356px);
+  }
+  .depth-key em {
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px) and (max-height: 520px) {
+  aside:has(.depth-key) + .symbols[open] {
+    bottom: 50px;
+  }
+  aside:has(.depth-key) + .symbols div {
+    max-height: calc(100dvh - 170px);
   }
 }

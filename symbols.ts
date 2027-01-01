@@ -11,7 +11,7 @@ const bands = [
     line: 1.4,
     centre: 9,
     font: serif,
-    size: 17,
+    size: 15.5,
   },
   {
     min: 500000,
@@ -20,7 +20,7 @@ const bands = [
     line: 1.6,
     centre: 6.5,
     font: serif,
-    size: 16,
+    size: 15,
   },
   {
     min: 100000,
@@ -68,7 +68,6 @@ const bands = [
     size: 11,
   },
 ];
-const capitalType = { font: serif, size: 17 };
 export const settlement = (population: number | null, capital: boolean) =>
   (capital ? "capital" : "pop") +
   bands.findIndex((b) => (population ?? 0) >= b.min);
@@ -88,17 +87,19 @@ export function settlementGlyphs(url: string) {
 }
 export function legendType(id: string) {
   const capital = id.startsWith("capital");
-  const type = capital ? capitalType : bands[Number(id.slice(3))];
-  if (!type || (!capital && !id.startsWith("pop"))) return;
+  if (!capital && !id.startsWith("pop")) return;
+  const type = bands[Number(id.slice(capital ? 7 : 3))];
+  if (!type) return;
+  const font = capital ? serif : type.font;
   return {
     color: ink,
     fontSize: type.size,
     fontFamily:
-      type.font === serif
+      font === serif
         ? '"Noto Serif", Georgia, serif'
         : '"Noto Sans", system-ui, sans-serif',
-    fontWeight: type.font === serif ? 700 : 400,
-    fontStyle: type.font === italic ? "italic" : "normal",
+    fontWeight: font === serif ? 700 : 400,
+    fontStyle: font === italic ? "italic" : "normal",
     textTransform: capital ? ("uppercase" as const) : ("none" as const),
   };
 }
@@ -153,8 +154,9 @@ bands.forEach(({ title, diameter, line, centre }, i) => {
   }
 });
 key.set("capital2", "National capital");
+const summitPath = "M-6 5L0 -6L6 5Z";
 for (const [id, label, path] of [
-  ["peak", "Summit", "M-6 5L0 -6L6 5Z"],
+  ["peak", "Summit", summitPath],
   ["volcano", "Volcano", "M-7 5L-3 -5L0 -2L3 -5L7 5Z"],
   ["pass", "Mountain pass", "M-6 -5Q2 0 -6 5 M6 -5Q-2 0 6 5"],
   [
@@ -162,15 +164,18 @@ for (const [id, label, path] of [
     "Waterfall",
     "M-7 -5H3Q6 -5 6 -2V4 M-7 -2H0Q2 -2 2 1V7 M-7 1H-4Q-2 1 -2 4V6",
   ],
+  ["undersea", "Trench / deep · local grid depth", summitPath],
 ])
   draw(id, label, (c) => {
+    if (id === "undersea") c.scale(1, -1);
     const shape = new Path2D(path);
     c.lineJoin = "round";
     c.lineCap = "round";
     c.lineWidth = 4;
     c.stroke(shape);
     c.fillStyle = c.strokeStyle = id === "fall" ? "#075e99" : "#493128";
-    if (id === "peak" || id === "volcano") c.fill(shape);
+    if (id === "undersea") c.fillStyle = "#102e57";
+    if (path === summitPath || id === "volcano") c.fill(shape);
     else {
       c.lineWidth = 1.8;
       c.stroke(shape);
@@ -185,7 +190,10 @@ function settlementLayout(
     return [
       "match",
       ["get", "icon"],
-      ...bands.flatMap((b, i) => ["pop" + i, select(b)]),
+      ...bands.flatMap((b, i) => [
+        (capital ? "capital" : "pop") + i,
+        select(b),
+      ]),
       select(bands.at(-1)!),
     ] as unknown as import("maplibre-gl").ExpressionSpecification;
   }
@@ -193,11 +201,9 @@ function settlementLayout(
     "icon-image": ["get", "icon"],
     "icon-padding": 1,
     "text-field": ["get", "caption"],
-    "text-font": capital
-      ? [capitalType.font]
-      : byBand((b) => ["literal", [b.font]]),
+    "text-font": capital ? [serif] : byBand((b) => ["literal", [b.font]]),
     "text-transform": capital ? "uppercase" : "none",
-    "text-size": capital ? capitalType.size : byBand((b) => b.size),
+    "text-size": byBand((b) => b.size),
     "text-letter-spacing": capital ? 0.045 : 0.01,
     "text-variable-anchor": ["left", "right", "top", "bottom"],
     "text-radial-offset": capital
