@@ -6,6 +6,7 @@ import {
   waterAt,
 } from "./bathymetry";
 import { Profile, type ProfileLine } from "./ElevationProfile";
+import { QuickTour, useLegend, useTour } from "./QuickTour";
 import { Locate } from "./Locate";
 import { connectLakes } from "./lakes";
 import { PointPanel } from "./PointPanel";
@@ -24,7 +25,17 @@ import { connectBoundaries } from "./boundaries";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import gl from "maplibre-gl";
-import { MountainSnow, Layers, Globe2, Plus, Minus } from "lucide-react";
+import {
+  ChartSpline,
+  CircleHelp,
+  ChevronUp,
+  ChevronDown,
+  MountainSnow,
+  Layers,
+  Globe2,
+  Plus,
+  Minus,
+} from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
 import { style, groups, colors, heights } from "./atlas";
@@ -33,16 +44,32 @@ import { SearchBox } from "./SearchBox";
 import { scaleWidth } from "./search";
 function App() {
   const map = useRef<gl.Map | null>(null);
-  const [profile, setProfile] = useState<ProfileLine>();
+  const [profile, setProfile] = useState<ProfileLine | "start">();
+  const popupRef = useRef<gl.Popup | null>(null);
+  const [expanded, toggleLegend] = useLegend();
+  const tour = useTour();
   const insertWaypoint = useRef<((e: gl.MapMouseEvent) => boolean) | null>(
     null,
   );
-  const pendingStart = useRef<gl.LngLat | null>(null);
+  const pendingStart = useRef<gl.LngLat | "start" | null>(null);
+  const beginProfile = React.useCallback((a: gl.LngLat | "start") => {
+    popupRef.current?.remove();
+    pendingStart.current = a;
+    setProfile(a === "start" ? "start" : { a });
+  }, []);
   const clearProfile = React.useCallback(() => {
     pendingStart.current = null;
     setProfile(undefined);
   }, []);
   const [panel, open] = useState("");
+  useEffect(() => {
+    if (profile !== "start") return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") clearProfile();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [profile, clearProfile]);
   const [status, report] = useState("Loading atlas…");
   const [boundaryStatus, notify] = useState("");
   const sides = useRef<(enabled: boolean) => void>(() => {});
@@ -53,6 +80,11 @@ function App() {
     Contours: false,
     "Subdivision names": false,
   });
+  const toolAction = !profile
+    ? "Start elevation profile"
+    : profile !== "start" && profile.b
+      ? "Close profile"
+      : "Cancel elevation profile";
   function world() {
     map.current?.fitBounds(
       [
@@ -101,22 +133,27 @@ function App() {
         report("Some map data failed to load. Retry");
       });
       m.on("movestart", () => open(""));
-      let active: gl.Popup | undefined;
+
       // MapLibre resize() emits movestart, move, resize and moveend synchronously.
       // A growing panel can add a page scrollbar and trigger that cycle itself.
       let resizeVersion = 0;
       m.on("resize", () => resizeVersion++);
       m.on("movestart", () => {
-        const popup = active;
+        const popup = popupRef.current;
         if (!popup) return;
         const version = resizeVersion;
         queueMicrotask(() => {
-          if (popup === active && version === resizeVersion) popup.remove();
+          if (popup === popupRef.current && version === resizeVersion)
+            popup.remove();
         });
       });
       m.on("click", (e) => {
         open("");
-        active?.remove();
+        popupRef.current?.remove();
+        if (pendingStart.current === "start") {
+          beginProfile(e.lngLat.wrap());
+          return;
+        }
         if (pendingStart.current) {
           const a = pendingStart.current;
           if (a.distanceTo(e.lngLat) < 1) return;
@@ -151,7 +188,7 @@ function App() {
           className: "point-popup",
           maxWidth: "min(344px, 92vw)",
         });
-        active = popup;
+        popupRef.current = popup;
         popup.setLngLat(e.lngLat).setDOMContent(node).addTo(m);
         // Keep the top accessible as asynchronous content changes the popup size.
         const panel = popup.getElement();
@@ -180,19 +217,14 @@ function App() {
         layout.observe(panel);
         m.on("resize", fitPanel);
         popup.once("close", () => {
-          if (active === popup) active = undefined;
+          if (popupRef.current === popup) popupRef.current = null;
           m.off("resize", fitPanel);
           layout.disconnect();
           root.unmount();
         });
         root.render(
           <PointPanel
-            onProfile={() => {
-              const a = e.lngLat.wrap();
-              pendingStart.current = a;
-              setProfile({ a });
-              popup.remove();
-            }}
+            onProfile={() => beginProfile(e.lngLat.wrap())}
             map={m}
             point={e.lngLat.wrap()}
             water={waterAt(m, e.point)}
@@ -201,7 +233,7 @@ function App() {
         );
       });
       return () => {
-        active?.remove();
+        popupRef.current?.remove();
         m.remove();
       };
     } catch {
@@ -216,7 +248,23 @@ function App() {
           Landform
         </strong>
         <small>Physical atlas</small>
-        <SearchBox map={map} visible={panel === "search"} open={open} />
+        <SearchBox
+          onSelect={() => tour.searchSelected.current?.()}
+          map={map}
+          visible={panel === "search"}
+          open={open}
+        />
+        <button
+          className="tour-help"
+          title="Quick tour"
+          aria-label="Quick tour"
+          onClick={() => {
+            open("");
+            tour.start();
+          }}
+        >
+          <CircleHelp size={19} />
+        </button>
         <button
           className="layers"
           aria-label="Layers"
@@ -276,14 +324,25 @@ function App() {
           </section>
         )}
       </header>
-      <main id="map" />
-      {profile && map.current && (
-        <Profile
-          insertWaypoint={insertWaypoint}
-          map={map.current}
-          line={profile}
-          close={clearProfile}
-        />
+      <main
+        id="map"
+        className={profile === "start" ? "choosing-start" : undefined}
+      />
+      {profile === "start" ? (
+        <div className="profile-prompt">
+          <span role="status">Select Point A</span>
+          <button onClick={clearProfile}>Cancel</button>
+        </div>
+      ) : (
+        profile &&
+        map.current && (
+          <Profile
+            insertWaypoint={insertWaypoint}
+            map={map.current}
+            line={profile}
+            close={clearProfile}
+          />
+        )
       )}
       {(status || boundaryStatus) && (
         <button
@@ -305,63 +364,100 @@ function App() {
           <Globe2 />
         </button>
         <Locate map={map} />
-      </nav>
-      <aside>
-        <b>
-          Elevation <em>metres</em>
-        </b>
-        <div
-          style={{
-            background: "linear-gradient(to right," + colors.join(",") + ")",
+        <button
+          className="profile-tool"
+          aria-pressed={!!profile}
+          title={profile ? toolAction : "Elevation profile"}
+          aria-label={toolAction}
+          onClick={() => {
+            open("");
+            if (profile) clearProfile();
+            else beginProfile("start");
           }}
-        />
-        <footer>
-          {heights.map((h) => (
-            <span key={h}>{h < 0 ? `≤−${Math.abs(h)}` : h}</span>
-          ))}
-        </footer>
-        {depthReady && layers.Bathymetry !== false && (
-          <article className="depth-key">
-            <b>
-              Water depth <em>metres · includes modelled depths</em>
-            </b>
+        >
+          <ChartSpline aria-hidden="true" />
+        </button>
+      </nav>
+      <aside className={expanded ? "" : "compact"}>
+        <button
+          className="legend-toggle"
+          aria-expanded={expanded}
+          aria-label={expanded ? "Collapse legend" : "Expand legend"}
+          onClick={toggleLegend}
+        >
+          {expanded ? (
+            <>
+              <b>
+                Elevation <em>metres</em>
+              </b>
+              <ChevronDown size={16} />
+            </>
+          ) : (
+            <>
+              Legend <ChevronUp size={16} />
+            </>
+          )}
+        </button>
+        {expanded && (
+          <>
             <div
               style={{
-                background: "linear-gradient(to right," + blues.join(",") + ")",
+                background:
+                  "linear-gradient(to right," + colors.join(",") + ")",
               }}
             />
             <footer>
-              {depths.map((v, i) => (
-                <span
-                  style={{ left: (i / (depths.length - 1)) * 100 + "%" }}
-                  key={v}
-                >
-                  {(i % 2 === 0 && i < 12) || i === depths.length - 1 ? v : ""}
-                </span>
+              {heights.map((h) => (
+                <span key={h}>{h < 0 ? `≤−${Math.abs(h)}` : h}</span>
               ))}
             </footer>
-          </article>
-        )}
-        <div className="boundary-key">
-          {lineKey.map(({ label, color, width, dash }) => (
-            <span key={label}>
-              <svg width="27" height="6" aria-hidden="true">
-                <path
-                  d="M0 3H27"
-                  stroke={color}
-                  strokeWidth={width}
-                  strokeLinecap={label === "Local" ? "round" : "butt"}
-                  strokeDasharray={
-                    dash.length
-                      ? dash.map((d) => d * width).join(" ")
-                      : undefined
-                  }
+            {depthReady && layers.Bathymetry !== false && (
+              <article className="depth-key">
+                <b>
+                  Water depth <em>metres · includes modelled depths</em>
+                </b>
+                <div
+                  style={{
+                    background:
+                      "linear-gradient(to right," + blues.join(",") + ")",
+                  }}
                 />
-              </svg>
-              {label}
-            </span>
-          ))}
-        </div>
+                <footer>
+                  {depths.map((v, i) => (
+                    <span
+                      style={{ left: (i / (depths.length - 1)) * 100 + "%" }}
+                      key={v}
+                    >
+                      {(i % 2 === 0 && i < 12) || i === depths.length - 1
+                        ? v
+                        : ""}
+                    </span>
+                  ))}
+                </footer>
+              </article>
+            )}
+            <div className="boundary-key">
+              {lineKey.map(({ label, color, width, dash }) => (
+                <span key={label}>
+                  <svg width="27" height="6" aria-hidden="true">
+                    <path
+                      d="M0 3H27"
+                      stroke={color}
+                      strokeWidth={width}
+                      strokeLinecap={label === "Local" ? "round" : "butt"}
+                      strokeDasharray={
+                        dash.length
+                          ? dash.map((d) => d * width).join(" ")
+                          : undefined
+                      }
+                    />
+                  </svg>
+                  {label}
+                </span>
+              ))}
+            </div>
+          </>
+        )}
       </aside>
       <details className="symbols">
         <summary>Map symbols</summary>
@@ -403,6 +499,25 @@ function App() {
           </span>
         </div>
       </details>
+      {tour.visible && (
+        <QuickTour
+          key={tour.session}
+          searchSelected={tour.searchSelected}
+          onExit={tour.exit}
+          closePanel={() => open("")}
+          closePoint={() => popupRef.current?.remove()}
+          phase={
+            !profile
+              ? "idle"
+              : profile === "start"
+                ? "a"
+                : profile.b
+                  ? "chart"
+                  : "b"
+          }
+          clearProfile={clearProfile}
+        />
+      )}
     </>
   );
 }

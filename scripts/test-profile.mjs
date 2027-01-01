@@ -198,7 +198,7 @@ try {
     await p
       .getByRole("button", { name: "Elevation profile", exact: true })
       .click({ timeout: 5000 });
-    await p.getByText("Select an end point").waitFor({ timeout: 4000 });
+    await p.getByText("Select Point B").waitFor({ timeout: 4000 });
     assert.equal(await p.locator(".point-panel").count(), 0);
   };
   const graph = p.locator(".profile-plot");

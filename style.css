@@ -932,10 +932,10 @@ footer span {
 }
 @media (max-width: 760px) {
   aside:has(.depth-key) + .symbols {
-    bottom: 246px;
+    bottom: 278px;
   }
   aside:has(.depth-key) + .symbols div {
-    max-height: calc(100dvh - 356px);
+    max-height: calc(100dvh - 390px);
   }
   .depth-key em {
     font-size: 11px;
@@ -947,5 +947,308 @@ footer span {
   }
   aside:has(.depth-key) + .symbols div {
     max-height: calc(100dvh - 170px);
+  }
+}
+
+/* Atlas tools */
+.legend-toggle {
+  pointer-events: auto;
+  justify-content: space-between;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  margin: -8px -8px;
+  box-sizing: content-box;
+  font-size: 12px;
+  font-weight: 600;
+}
+aside.compact {
+  width: auto;
+  padding: 0;
+}
+.compact .legend-toggle {
+  width: auto;
+  margin: 0;
+  padding: 0 14px;
+  height: 38px;
+}
+.compact + .symbols {
+  left: 132px;
+}
+.profile-tool[aria-pressed="true"] {
+  background: #216859;
+  color: white;
+}
+#map.choosing-start canvas {
+  cursor: crosshair !important;
+}
+.tour-help {
+  border: 1px solid #ced5cc;
+  background: white;
+}
+:is(.profile-tool, .tour-help, .legend-toggle, .tour button):focus-visible {
+  outline: 3px solid #bb6925;
+  outline-offset: 2px;
+}
+.tour {
+  position: fixed;
+  z-index: 5;
+  top: 90px;
+  left: 20px;
+  width: min(322px, calc(100vw - 98px));
+  max-height: calc(100dvh - 108px);
+  overflow: auto;
+  border-radius: 13px;
+  border: 1px solid #bed1c5;
+  padding: 6px 16px 13px;
+  color: #193d37;
+  background: #fffef8;
+  box-shadow: 0 4px 22px #17352c33;
+}
+.tour-top,
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tour-top {
+  font: bold 10px system-ui;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  color: #48695d;
+}
+.tour-top span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.tour button {
+  min-width: 34px;
+  height: 36px;
+  font: 600 13px system-ui;
+}
+.tour-top button {
+  margin-right: -8px;
+}
+.tour h2 {
+  margin: 3px 0 7px;
+  font:
+    bold 21px/1.15 Georgia,
+    serif;
+}
+.tour p {
+  margin: 0 0 12px;
+  font: 14px/1.45 system-ui;
+  color: #39564e;
+}
+.tour .tour-next {
+  margin-left: auto;
+  background: #216859;
+  color: white;
+  padding: 0 12px;
+}
+.tour .tour-next:hover {
+  background: #154738;
+}
+.tour-target {
+  outline: 3px solid #b86424;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #fffdf2c9;
+}
+#map.tour-target {
+  outline-offset: -4px;
+}
+.profile-heading.tour-target {
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour {
+    animation: tour-in 0.16s ease-out;
+  }
+  @keyframes tour-in {
+    from {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+}
+@media (min-width: 761px) {
+  .tour:is(
+    [data-step="1"],
+    [data-step="4"],
+    [data-step="8"]:where([data-phase="idle"])
+  ) {
+    left: auto;
+    right: 82px;
+  }
+  .tour:is([data-step="5"], [data-step="6"]) {
+    left: 20px;
+  }
+  .tour[data-step="7"] {
+    top: auto;
+    bottom: 42px;
+    left: auto;
+    right: 20px;
+  }
+}
+@media (max-width: 760px) {
+  header {
+    gap: 5px;
+    padding-inline: 7px;
+  }
+  .tour-help {
+    min-width: 34px;
+    padding: 0;
+  }
+  aside.compact + .symbols {
+    bottom: 98px;
+    left: 4%;
+  }
+  aside.compact + .symbols div {
+    max-height: calc(100dvh - 220px);
+  }
+  .tour {
+    left: 10px;
+    top: 82px;
+    padding: 4px 12px 10px;
+    max-height: calc(100dvh - 96px);
+  }
+  .tour h2 {
+    font-size: 18px;
+  }
+  .tour p {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .tour-actions {
+    gap: 1px;
+  }
+  .tour:is([data-step="1"], [data-step="4"], [data-step="8"]) {
+    width: min(290px, calc(100vw - 88px));
+  }
+  #root:has(.tour) :is(.options, .suggestions) {
+    max-height: calc(100dvh - 306px);
+    min-height: 90px;
+  }
+  #root:has(.options, .suggestions) .tour {
+    bottom: 8px;
+    top: auto;
+    width: min(350px, calc(100vw - 20px));
+    max-height: calc(100dvh - 180px);
+  }
+  aside:not(.compact) {
+    bottom: 82px;
+  }
+  aside:not(.compact):not(:has(.depth-key)) + .symbols {
+    bottom: 208px;
+  }
+
+  #root:has(.tour) .symbols[open] {
+    bottom: 48px;
+    z-index: 2;
+  }
+  #root:has(.tour) .symbols[open] div,
+  #root:has(.tour) aside.compact + .symbols[open] div {
+    max-height: max(60px, calc(100dvh - 410px));
+  }
+  .profile-prompt {
+    left: 10px;
+    transform: none;
+  }
+  .tour[data-step="8"]:is([data-phase="a"], [data-phase="b"]) {
+    top: 130px;
+    max-height: calc(100dvh - 140px);
+  }
+  .tour[data-step="8"][data-phase="chart"] {
+    max-height: calc(100dvh - var(--chart-height) - 96px);
+  }
+}
+@media (max-width: 400px) {
+  header strong svg {
+    width: 18px;
+  }
+  header strong {
+    font-size: 18px;
+  }
+  form input {
+    padding-inline: 2px;
+  }
+}
+@media (max-height: 510px) {
+  .tour {
+    width: min(300px, calc(100vw - 134px));
+    max-height: calc(100dvh - 115px);
+  }
+  .tour:is([data-step="1"], [data-step="4"], [data-step="8"]) {
+    right: 116px;
+    left: auto;
+    width: min(296px, calc(100vw - 135px));
+  }
+  .tour:is([data-step="5"], [data-step="6"]) {
+    left: auto;
+    right: 8px;
+    top: 80px;
+    width: min(270px, 40vw);
+  }
+  aside:not(.compact) {
+    width: min(390px, calc(100vw - 130px));
+    left: 12px;
+  }
+  aside:not(.compact):not(:has(.depth-key)) + .symbols,
+  aside:not(.compact) + .symbols {
+    left: auto;
+    right: 18px;
+    bottom: 47px;
+  }
+  #root:has(.tour[data-step="6"]) .symbols {
+    left: 12px;
+    right: auto;
+    bottom: 48px;
+  }
+  #root:has(.tour) .symbols[open] div {
+    max-height: calc(100dvh - 172px);
+  }
+}
+
+/* Leave the full map area free for a growing information panel. */
+#root:has(.point-popup) .tour[data-step="7"] {
+  position: absolute;
+  inset: 6px 10px auto auto;
+  width: min(450px, calc(100vw - 20px));
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#root:has(.point-popup) .tour[data-step="7"] :is(.tour-top, p) {
+  display: none;
+}
+#root:has(.point-popup) .tour[data-step="7"] h2 {
+  font-size: 15px;
+  margin: 0;
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  .tour[data-step="2"] {
+    width: 252px;
+  }
+  .tour[data-step="8"]:is([data-phase="a"], [data-phase="b"]) {
+    top: 132px;
+    max-height: calc(100dvh - 142px);
+  }
+}
+@media (max-width: 365px) {
+  header strong svg {
+    display: none;
+  }
+}
+@media (max-width: 760px), (max-height: 700px) {
+  #root:has(.profile-chart) aside:has(.tour-target),
+  #root:has(.profile-chart) .symbols:has(.tour-target) {
+    display: block;
+  }
+  #root:has(.profile-chart) .symbols:has(.tour-target) {
+    bottom: 42px;
+  }
+  #root:has(.profile-chart) .symbols:has(.tour-target) div {
+    max-height: calc(100dvh - var(--chart-height) - 340px);
   }
 }

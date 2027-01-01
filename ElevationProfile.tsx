@@ -726,7 +726,7 @@ export function Profile({
   if (!b)
     return (
       <div className="profile-prompt">
-        <span role="status">Select an end point</span>
+        <span role="status">Select Point B</span>
         <button onClick={close}>Cancel</button>
       </div>
     );
