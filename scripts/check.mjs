@@ -135,7 +135,11 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   await toggle("Administrative borders");
   await settle();
-  await p.mouse.click(195, 457);
+  // Rotation preserves the previous selection, which can cover the map centre.
+  assert.match(await p.locator(".point-panel").innerText(), /Matara District/);
+  await p.locator(".point-popup .maplibregl-popup-close-button").click();
+  const canvas = await p.locator(".maplibregl-canvas").boundingBox();
+  await p.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
   await p.waitForFunction(() =>
     document
       .querySelector(".maplibregl-popup")

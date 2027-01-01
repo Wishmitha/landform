@@ -113,35 +113,81 @@ function track(
     window.addEventListener("orientationchange", rotate, { signal });
   }
 
-  const watch = navigator.geolocation.watchPosition(
-    ({ coords }) => {
-      if (stopped) return;
-      const first = !position;
-      position = new gl.LngLat(coords.longitude, coords.latitude);
-      metres = coords.accuracy;
-      marker.setLngLat(position);
-      resize();
-      if (first) {
-        marker.addTo(map);
-        map.on("zoom", resize);
-        if (!request) listen();
-        ready();
-        recenter();
-      }
-    },
-    (error) => {
-      if (stopped) return;
-      fail(
-        error.code === 1
-          ? "Location denied. Allow location in browser settings and retry."
-          : error.code === 3
-            ? "Location timed out. Try Locate me again."
-            : "Location unavailable. Try Locate me again.",
-      );
-    },
-    { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 },
-  );
+  const update = ({
+    coords,
+  }: {
+    coords: Pick<GeolocationCoordinates, "longitude" | "latitude" | "accuracy">;
+  }) => {
+    if (stopped) return;
+    const first = !position;
+    position = new gl.LngLat(coords.longitude, coords.latitude);
+    metres = coords.accuracy;
+    marker.setLngLat(position);
+    resize();
+    if (first) {
+      marker.addTo(map);
+      map.on("zoom", resize);
+      if (!request) listen();
+      ready();
+      recenter();
+    }
+  };
+  const options = {
+    enableHighAccuracy: true,
+    timeout: 20000,
+    maximumAge: 10000,
+  };
+  let clear: () => void;
+  if (import.meta.env.MODE === "mobile") {
+    let cancel: (() => void) | undefined;
+    clear = () => cancel?.();
+    const failed = (error: { code?: string }) => {
+      if (!stopped)
+        fail(
+          error?.code === "OS-PLUG-GLOC-0003"
+            ? "Location denied. Allow location in device settings and retry."
+            : "Location unavailable. Check device settings and retry.",
+        );
+    };
+    void import("@capacitor/geolocation")
+      .then(async ({ Geolocation }) => {
+        if (stopped) return;
+        const id = await Geolocation.watchPosition(options, (pos, err) => {
+          if (pos) update(pos);
+          else if (err) failed(err);
+        });
+        cancel = () => {
+          void Geolocation.clearWatch({ id }).catch(() => {});
+        };
+        if (stopped) cancel();
+      })
+      .catch(failed);
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden && !stopped)
+          fail("Location stopped while in background.");
+      },
+      { signal: listeners.signal },
+    );
+  } else {
+    const watch = navigator.geolocation.watchPosition(
+      update,
+      (error) => {
+        if (stopped) return;
+        fail(
+          error.code === 1
+            ? "Location denied. Allow location in browser settings and retry."
+            : error.code === 3
+              ? "Location timed out. Try Locate me again."
+              : "Location unavailable. Try Locate me again.",
+        );
+      },
+      options,
+    );
 
+    clear = () => navigator.geolocation.clearWatch(watch);
+  }
   const request = (
     window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
       requestPermission?: (absolute: boolean) => Promise<PermissionState>;
@@ -162,7 +208,7 @@ function track(
       }),
     stop() {
       stopped = true;
-      navigator.geolocation.clearWatch(watch);
+      clear();
       listeners.abort();
       window.clearTimeout(sensorCheck);
       window.clearTimeout(expiry);
@@ -192,9 +238,12 @@ export function Locate({ map }: { map: RefObject<gl.Map | null> }) {
 
   function locate() {
     if (session.current) return session.current.recenter();
-    if (!window.isSecureContext)
+    if (import.meta.env.MODE !== "mobile" && !window.isSecureContext)
       return notify("Location requires HTTPS or localhost.");
-    if (!navigator.geolocation || !map.current)
+    if (
+      (import.meta.env.MODE !== "mobile" && !navigator.geolocation) ||
+      !map.current
+    )
       return notify("Location unavailable in this browser.");
     notify("");
     setState("loading");
