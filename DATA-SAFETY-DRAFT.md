@@ -1,0 +1,35 @@
+# Landform Android · Data safety review draft
+
+Reviewed 1 January 2027 for io.github.wishmitha.landform. This is a working assessment for the developer, not a submitted declaration or a legal determination. Review every active release, country, feature and SDK before signing the form.
+
+## Evidence and scope
+
+- The Android manifest and merged debug manifest include Internet, network state and coarse/fine foreground location. No background location permission. Android backup is enabled. Inspect the signed release manifest, backup rules, WebView settings and plugin versions again before release.
+- Locate.tsx uses Capacitor Geolocation for Android, navigator.geolocation on the web and optional orientation events. The watch begins on request, with Android stopping it when the document is hidden. The atlas computes the marker, circle and camera locally. No GPS-history database or direct device-fix upload was found.
+- atlas.ts, nearby.ts, bathymetry.ts and the profile modules request HTTPS tiles, fonts and geographic blocks. The app packages static places and boundaries. The website also requests regional files from Vercel. The Cloudflare Worker reads approved R2 objects and caches public responses. Its live settings at review enabled persistent sampled invocation logs and traces at 0.01, with Logpush off. This is not proof of ephemeral processing. Browser cache headers allow up to one year for depth files.
+- SearchBox.tsx and search.ts send paused input from two characters to Photon, with Open-Meteo on explicit searches. The map centre affects local ranking. preview.ts can send feature coordinates, IDs and names to Wikimedia services. PointPanel.tsx passes destination coordinates to Google Maps on explicit action. mobile.ts opens external links using Capacitor Browser or AppLauncher.
+- QuickTour.tsx stores tour and legend state locally. Search, preview and tile caches use memory and normal HTTP caching. Vercel Web Analytics was disabled at review. The project returned no configured drains. Observability Plus was off. These findings do not rule out provider access logs or infrastructure diagnostics. Cloudflare Worker Logpush was off, which does not disable its sampled logs. No ad, analytics or dedicated crash SDK was found in package.json or the app entry points. Check OS, WebView, Play services and provider diagnostics separately.
+- Live atlas tests observed Mapterhorn, OpenFreeMap, Photon, Wikipedia, Wikidata and Commons hosts. Production uses the Landform Cloudflare Worker. Review actual release traffic with and without permission, during profiles, searches, previews and support actions. Local web tests cannot establish third-party retention.
+
+## Proposed Play Console answers for review
+
+Treat off-device transfers as collection even for short-lived processing unless an explicit exclusion applies. Do not answer “no data collected” on the basis that there is no account. Treat sharing as possible until each recipient and the applicable exceptions have been checked.
+
+| Play category or question | Proposed assessment | Decision needed |
+| --- | --- | --- |
+| Collect or share user data | Yes, including optional search activity and network requests necessary for the map. | Inventory recipients by purpose and actual contract. |
+| Location, approximate and precise | The device fix stays local. Optional Locate me causes geographically specific tile requests. At high zoom the tile area can be smaller than Play’s precise-location threshold. | Conservatively evaluate both as collected for app functionality and potentially shared when requests reveal user location. Separate ordinary browsing of arbitrary places from a user's own location. Check IP geolocation use. |
+| App activity, in-app search history | Treat submitted and partial queries as collected for app functionality, optional. | Assess Photon and Open-Meteo as third parties. Automatic suggestions start before submission. Do not assume an intentional sharing exception. |
+| App activity, app interactions | Core geographic tile requests and optional feature or article queries can reveal interactions, viewed areas and route segments. | Assess required map requests separately from optional previews. Consider collection and sharing for functionality, including Wikimedia. |
+| Device or other IDs | No advertising ID or custom identifier found. IP addresses and request metadata reach online providers. | Check whether providers use IP, cookies or other identifiers for identification or location. Classify based on actual use. |
+| App info and performance, diagnostics | Worker request logs and traces are sampled. No app crash SDK found. | Check log fields, security, diagnostic and analytics purposes, linkage, retention and any other enabled telemetry before declaring. |
+| Personal info, messages, photos | No in-app registration, support form, contacts access or photo upload. Users may choose to submit information externally on GitHub or email support@landform.earth via a mail client. Porkbun forwards email to the developer’s inbox with no custom automatic deletion schedule. | Assess any support channel and external browser handoffs against Play exceptions. Avoid soliciting sensitive reports in public. |
+| Encryption in transit | HTTPS for configured production endpoints. | Confirm all release paths, redirects and SDK traffic before answering yes. HTTPS does not mean end-to-end encryption. |
+| Accounts and deletion | No Landform account creation. Clearing app storage removes local state. | Do not claim remote deletion support merely because local deletion exists. Confirm private contact, identity verification, deletion scope and retention process. |
+| Ephemeral processing and sharing | No unverified ephemeral claims. A provider is not automatically a service provider under Play rules. | Verify contracts, independent uses, processing countries and log periods for Vercel, Cloudflare, OpenFreeMap, Mapterhorn, Photon, Open-Meteo and Wikimedia. Review directions and other user-initiated links separately. |
+
+## Before release
+
+Confirm the developer name matches the store listing. Confirm delivery to the developer’s inbox, handling of deletion requests, analytics settings and processor terms. The developer confirmed the contact address and absence of custom retention schedules. The public MX records point to Porkbun. No email was sent. Review whether a separate in-app disclosure and consent is needed before any unexpected transfer. Test the public privacy URL in a signed-out browser after the production release, then set it in Play Console. Check that the app’s information control opens that same URL. Do not use an authenticated Vercel preview URL in Play Console.
+
+Google references: [Data safety definitions](https://support.google.com/googleplay/android-developer/answer/10787469), [App content and review](https://support.google.com/googleplay/android-developer/answer/9859455), [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311).

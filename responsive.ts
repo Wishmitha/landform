@@ -33,12 +33,23 @@ export function usePhonePresentation() {
 
 export function installCredits(map: gl.Map) {
   const phone = matchMedia(phoneLayout);
+  // The packaged app opens these public pages in the system browser.
+  const base =
+    import.meta.env.MODE === "mobile" ? "https://landform.earth" : "";
+  const customAttribution = [
+    `<a href="${base}/about" target="_blank" rel="noopener">About Landform</a>`,
+    `<a href="${base}/privacy" target="_blank" rel="noopener">Privacy</a>`,
+    `<a href="${base}/support" target="_blank" rel="noopener">Support</a>`,
+  ];
   let control: gl.AttributionControl;
   let observer: MutationObserver | undefined;
   function update() {
     observer?.disconnect();
     if (control) map.removeControl(control);
-    control = new gl.AttributionControl({ compact: phone.matches });
+    control = new gl.AttributionControl({
+      compact: phone.matches,
+      customAttribution,
+    });
     map.addControl(control);
     if (!phone.matches) return;
 
