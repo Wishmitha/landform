@@ -63,3 +63,37 @@ for (const grid of manifest.grids) {
     );
   }
 }
+
+// Production Worker also restricts methods, paths and browser origins.
+if (base.hostname.endsWith(".workers.dev")) {
+  const production = "https://landform-nu.vercel.app";
+  const headers = { Origin: production };
+  const manifestURL = url("manifest.json");
+  const head = await fetch(manifestURL, { method: "HEAD", headers });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("access-control-allow-origin"), production);
+  const etag = head.headers.get("etag");
+  assert(etag);
+  assert.equal(
+    (
+      await fetch(manifestURL, {
+        headers: { ...headers, "If-None-Match": etag },
+      })
+    ).status,
+    304,
+  );
+  assert.equal(
+    (
+      await fetch(manifestURL, {
+        headers: { Origin: "https://example.invalid" },
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await fetch(manifestURL, { method: "POST" })).status, 405);
+  for (const path of ["", "ocean/1/999-999.gz", "not-approved.json"])
+    assert.equal((await fetch(url(path))).status, 404);
+  console.log(
+    "Verified production origin, conditional reads and access restrictions",
+  );
+}

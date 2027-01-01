@@ -1,6 +1,6 @@
-# Landform bathymetry preview
+# Landform bathymetry deployment
 
-Vercel builds the Vite site from Git with `npm run build`. The production branch is main. Use only the [dev branch preview](https://landform-git-dev-wishmithas-projects.vercel.app) for this rollout. The stable branch URL has a CORS rule. Generated per-commit URLs do not inherit its origin. Local Vite still uses /bathymetry/v1 unless explicitly overridden.
+Vercel builds the Vite site from Git with `npm run build`. The production branch is main. Use only the [dev branch preview](https://landform-git-dev-wishmithas-projects.vercel.app) for this rollout. The stable branch URL and the production site are allowed by the Worker. Generated per-commit URLs do not inherit its origin. Local Vite still uses /bathymetry/v1 unless explicitly overridden.
 
 The private preparation cache and the generated public/bathymetry tree are Git-ignored. The CLI upload exclusions in .vercelignore also cover local builds and caches. Never deploy a prebuilt local dist containing bathymetry. Use Git deployments. A clean checkout has the ordinary admin, features, serif and HTML assets only.
 
@@ -22,15 +22,19 @@ python3 scripts/bathymetry/publish.py --dry-run
 python3 scripts/bathymetry/publish.py --check
 python3 scripts/bathymetry/publish.py --upload
 python3 scripts/bathymetry/publish.py --check
-node scripts/bathymetry/verify-host.mjs https://pub-9eb0c3517fd94a639a06874e5b4f659b.r2.dev/v1
+node scripts/bathymetry/verify-host.mjs https://landform-bathymetry.wishmithas-projects.workers.dev/v1
 ```
 
 The dry run is offline. Check reports missing keys and rejects remote conflicts using single-part object MD5s. Upload resumes missing keys with six transfers, eight checkers and bounded retries. It never deletes objects. JSON uses application/json and gzip blocks use application/octet-stream without Content-Encoding. The manifest is published last after verifying the payload. A changed inventory requires review, a fresh prefix and updated checks. Do not overwrite immutable files. The host check exercises OPTIONS, 404s, CORS, caching, exact bytes and gzip decoding for both JSON assets and all grids.
 
-Set only Vercel Preview → dev → VITE_BATHYMETRY_URL to the verified HTTPS URL ending in /v1 and rebuild dev. Verify requests from the branch alias in the browser, pan back to check reuse, inspect a lake and Challenger Deep, and draw a coast-crossing profile. Check the plain water fallback by blocking the manifest and individual blocks separately. Remove the branch variable and rebuild dev to roll back. Leave production unchanged.
+## Publish the Worker
+
+Run `node scripts/bathymetry/build-worker.mjs > .bathymetry-cache/index.mjs` from the project root. The module embeds only grid dimensions and availability masks from the pinned manifest. Deploy index.mjs as a module Worker named landform-bathymetry, compatibility date 2027-01-01, with the R2 binding DEPTH pointing to landform-bathymetry. Use sampled observability (1% logs and traces). Enable its workers.dev route and leave individual version preview URLs disabled. Run the host check above against the deployed endpoint. No S3 credentials go into the Worker or Vercel.
+
+Use `VITE_BATHYMETRY_URL=https://landform-bathymetry.wishmithas-projects.workers.dev/v1` in Preview scoped to dev, and in Production for the next main build. The Vercel website URL is unchanged. Rebuilding dev first allows testing before merge. The branch alias, production aliases and localhost or 127.0.0.1 on port 5173 are allowed. To roll back, restore the previous Vercel deployment and Worker version. Keep older objects available for clients with cached bundles.
 
 ## Exposure and costs
 
-[The managed r2.dev URL](https://developers.cloudflare.com/r2/buckets/public-buckets/) is public and rate-limited. CORS limits browser reads, not direct access. Store only reviewed public files in this bucket. GET and HEAD are allowed for the dev alias and localhost or 127.0.0.1 on port 5173. No public listing or write route is needed. For production, keep the Vercel site URL and evaluate a custom data hostname or disable public R2 access and bind a private bucket to a read-only Worker with path validation, caching and restricted methods. The [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) limit is 100,000 requests daily.
+The Worker serves public data by GET and HEAD with OPTIONS for CORS. It provides no write or listing routes. CORS only limits browser access. Keep the R2 managed public URL disabled after cutover. The [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) limit is 100,000 requests daily, including requests served from cache. Cloudflare [recommends a custom domain or route](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) for production. The free workers.dev hostname avoids a domain purchase for this personal atlas. Revisit before scaling.
 
 [R2 Standard](https://developers.cloudflare.com/r2/pricing/) includes 10 GB-month, one million Class A requests and ten million Class B requests monthly across the account. The first upload needs approximately 29,899 writes plus listing, validation and possible retries. Expected incremental cost is zero if combined usage stays within those allowances. Egress is free. Public traffic can incur additional request charges.
