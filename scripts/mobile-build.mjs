@@ -32,10 +32,7 @@ await build({
       name: "mobile-entry",
       transformIndexHtml: {
         order: "pre",
-        handler: (html) =>
-          html
-            .replace("/main.tsx", "/mobile.ts")
-            .replace("initial-scale=1", "initial-scale=1,viewport-fit=cover"),
+        handler: (html) => html.replace("/main.tsx", "/mobile.ts"),
       },
     },
   ],

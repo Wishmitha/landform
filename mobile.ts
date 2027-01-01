@@ -1,6 +1,5 @@
 // Only the packaged build enters here. The website still starts at main.tsx.
 import "./main";
-import "./mobile.css";
 import { App } from "@capacitor/app";
 import { AppLauncher } from "@capacitor/app-launcher";
 import { Browser } from "@capacitor/browser";

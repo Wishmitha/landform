@@ -6,6 +6,8 @@
   --safe-bottom: env(safe-area-inset-bottom);
   --safe-left: env(safe-area-inset-left);
   inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  /* Follow the visible viewport as mobile browser bars expand and retract. */
+  height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
   contain: layout;
 }
 body {
@@ -72,7 +74,7 @@ dialog iframe {
   bottom: var(--safe-bottom);
 }
 
-/* Paint across the full WebView, keeping the header's hit targets inset. */
+/* Paint across the full viewport, keeping the header's hit targets inset. */
 header {
   margin-left: calc(0px - var(--safe-left));
   margin-right: calc(0px - var(--safe-right));

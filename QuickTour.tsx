@@ -67,8 +67,7 @@ export function useTour() {
   };
 }
 
-const native = import.meta.env.MODE === "mobile";
-const steps = [
+const tourSteps = (phone: boolean) => [
   [
     "Welcome to Landform",
     "Explore mountains, lakes and the ocean floor in a physical world atlas. Take a quick tour or start exploring.",
@@ -95,18 +94,18 @@ const steps = [
     "nav [aria-label='Locate me']",
   ],
   [
-    native ? "Map key" : "Read the colours",
-    native
+    phone ? "Map key" : "Read the colours",
+    phone
       ? "Open Map key and choose Elevation & depth. Greens through browns to white show land elevation. Darker blues mark deeper water."
       : "Toggle Legend. Greens through browns to white show land elevation. Darker blues mark deeper water.",
-    native ? ".key-trigger" : ".legend-toggle",
+    phone ? ".key-trigger" : ".legend-toggle",
   ],
   [
     "Map symbols",
-    native
+    phone
       ? "In Map key, choose Map symbols to compare settlements, capital insets and geographical features. Scroll for the full list."
       : "Open the key to compare settlement sizes, red capital insets, mountain peaks and inverted triangles for trenches.",
-    native ? ".key-trigger" : ".symbols summary",
+    phone ? ".key-trigger" : ".symbols summary",
   ],
   [
     "Inspect a point",
@@ -125,6 +124,9 @@ const steps = [
   ],
 ] as const;
 
+const phoneSteps = tourSteps(true);
+const desktopSteps = tourSteps(false);
+
 type Phase = "idle" | "a" | "b" | "chart";
 const guidance: Record<Exclude<Phase, "idle">, string> = {
   a: "Tap the map to set Point A. Try starting on a ridge or near a coastline.",
@@ -134,6 +136,7 @@ const guidance: Record<Exclude<Phase, "idle">, string> = {
 };
 
 export function QuickTour({
+  phone,
   phase,
   searchSelected,
   onExit,
@@ -141,6 +144,7 @@ export function QuickTour({
   closePoint,
   clearProfile,
 }: {
+  phone: boolean;
   phase: Phase;
   searchSelected: React.RefObject<(() => void) | null>;
   onExit: (finished: boolean) => void;
@@ -155,6 +159,7 @@ export function QuickTour({
     document.activeElement?.classList.contains("tour-help"),
   );
   const startedHere = useRef(false);
+  const steps = phone ? phoneSteps : desktopSteps;
   const [title, description, selector] = steps[index];
   const profileStep = index === 8;
   const last = index === steps.length - 1;
@@ -169,7 +174,7 @@ export function QuickTour({
   }
   function go(next: number) {
     if (
-      !(native && ((index === 5 && next === 6) || (index === 6 && next === 5)))
+      !(phone && ((index === 5 && next === 6) || (index === 6 && next === 5)))
     )
       leave();
     setInspected(false);

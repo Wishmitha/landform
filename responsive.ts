@@ -1,7 +1,35 @@
 import gl from "maplibre-gl";
+import { useLayoutEffect, useSyncExternalStore } from "react";
+import phoneStyles from "./mobile.css?inline";
 
 export const phoneLayout =
   "(max-width: 760px), (max-height: 510px) and (max-width: 1050px)";
+
+// The existing compact breakpoints also apply to narrow desktop windows.
+// Only a touch-first phone or the packaged app gets the unified Map key.
+const phoneBrowser = matchMedia(
+  "(pointer: coarse) and (hover: none) and (max-width: 600px), " +
+    "(pointer: coarse) and (hover: none) and (max-height: 510px) and (max-width: 1050px)",
+);
+function subscribePhone(change: () => void) {
+  phoneBrowser.addEventListener("change", change);
+  return () => phoneBrowser.removeEventListener("change", change);
+}
+
+export function usePhonePresentation() {
+  const phone = useSyncExternalStore(
+    subscribePhone,
+    () => import.meta.env.MODE === "mobile" || phoneBrowser.matches,
+  );
+  useLayoutEffect(() => {
+    if (!phone) return;
+    const style = document.createElement("style");
+    style.textContent = phoneStyles;
+    document.head.append(style);
+    return () => style.remove();
+  }, [phone]);
+  return phone;
+}
 
 export function installCredits(map: gl.Map) {
   const phone = matchMedia(phoneLayout);
