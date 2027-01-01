@@ -28,7 +28,6 @@ import gl from "maplibre-gl";
 import {
   ChartSpline,
   CircleHelp,
-  ChevronUp,
   ChevronDown,
   MountainSnow,
   Layers,
@@ -523,9 +522,7 @@ function App() {
                   <ChevronDown size={16} />
                 </>
               ) : (
-                <>
-                  Legend <ChevronUp size={16} />
-                </>
+                <span>Legend</span>
               )}
             </button>
             {expanded && elevation}

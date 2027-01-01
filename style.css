@@ -265,13 +265,17 @@ footer span {
   position: absolute;
   left: 420px;
   bottom: 42px;
+}
+.symbols,
+aside.compact {
   background: #fffdf3f5;
   border: 1px solid #49312830;
   border-radius: 9px;
   box-shadow: 0 3px 14px #25200d20;
   font-size: 12px;
 }
-.symbols summary {
+.symbols summary,
+.compact .legend-toggle {
   padding: 10px 14px;
   cursor: pointer;
   font-weight: 600;
@@ -969,8 +973,12 @@ aside.compact {
 .compact .legend-toggle {
   width: auto;
   margin: 0;
-  padding: 0 14px;
-  height: 38px;
+  height: auto;
+  background: none;
+}
+.compact .legend-toggle span {
+  display: list-item;
+  list-style: disclosure-closed inside;
 }
 .compact + .symbols {
   left: 132px;
