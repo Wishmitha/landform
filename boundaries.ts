@@ -1,3 +1,4 @@
+import { localShard } from "./assetPath";
 import { policy } from "./administrative";
 import type {
   Map as Atlas,
@@ -153,7 +154,7 @@ export async function read<T>(key: string): Promise<T> {
 }
 async function load<T>(key: string): Promise<T> {
   if (cache.has(key)) return cache.get(key) as T;
-  const url = "/admin/" + key + ".json.gz";
+  const url = localShard("/admin/" + key + ".json.gz");
   // A failed tile arriving after MapLibre's idle event otherwise stays
   // missing until another interaction. Share one retry via pending.
   let res = await fetch(url).catch((error: unknown) => {

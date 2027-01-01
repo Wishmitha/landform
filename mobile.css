@@ -1,0 +1,79 @@
+/* Keep the atlas, including fixed tour cards, inside the unobscured viewport. */
+#root {
+  position: absolute;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  contain: layout;
+}
+body {
+  overscroll-behavior: none;
+}
+input[type="search"] {
+  font-size: 16px;
+}
+button,
+summary {
+  touch-action: manipulation;
+}
+.profile-heading button,
+.tour button {
+  min-width: 36px;
+}
+
+header .options,
+header .suggestions {
+  max-height: calc(
+    100dvh - var(--keyboard-height, 0px) - 80px - env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
+  );
+}
+dialog {
+  width: min(94vw, 720px);
+  height: 82dvh;
+  background: #faf9f3;
+  color: inherit;
+  border: 0;
+  border-radius: 12px;
+}
+dialog iframe {
+  width: 100%;
+  height: calc(100% - 44px);
+  border: 0;
+}
+
+@media (max-width: 760px) {
+  #root:has(.suggestions) .tour {
+    bottom: calc(8px + var(--keyboard-height, 0px));
+    max-height: max(56px, calc(100% - var(--keyboard-height, 0px) - 180px));
+  }
+  #root:has(.tour) .suggestions {
+    max-height: max(
+      90px,
+      calc(
+        100dvh - 310px - var(--keyboard-height, 0px) -
+          env(safe-area-inset-top) - env(safe-area-inset-bottom)
+      )
+    );
+  }
+}
+@media (max-height: 510px) {
+  #root:has(.profile-chart) nav {
+    top: 74px;
+    grid-template-rows: repeat(2, 38px);
+  }
+  #root:has(.profile-chart) nav button {
+    height: 38px;
+  }
+}
+@media (max-height: 510px) {
+  header small { display: none; }
+  .maplibregl-ctrl-bottom-right { max-width: calc(100% - 110px); }
+  .maplibregl-ctrl-attrib { font-size: 10px; line-height: 14px; }
+  #root:has(.maplibregl-compact-show) :is(aside, .symbols) { bottom: 60px; }
+  #root aside:not(.compact) { padding-block: 9px; bottom: 60px; }
+  aside div:not(.boundary-key) { margin-block: 5px 3px; }
+  #root:has(.profile-chart) .tour[data-phase="chart"] {
+    max-height: max(48px,calc(100% - var(--chart-height) - 86px));
+    top: 76px;
+  }
+}

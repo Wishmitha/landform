@@ -4,3 +4,7 @@
 public/bathymetry/
 dist/
 .env*
+
+android/
+ios/
+dist-mobile/

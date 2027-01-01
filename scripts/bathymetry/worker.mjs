@@ -4,6 +4,8 @@ const origins = new Set([
   "https://landform-wishmithas-projects.vercel.app",
   "https://landform-git-main-wishmithas-projects.vercel.app",
   "https://landform-git-dev-wishmithas-projects.vercel.app",
+  "https://localhost", // Capacitor Android
+  "capacitor://localhost", // Capacitor iOS
   "http://localhost:5173",
   "http://127.0.0.1:5173",
 ]);

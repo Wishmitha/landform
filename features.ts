@@ -1,3 +1,4 @@
+import { localShard } from "./assetPath";
 import { riverLength } from "./rivers";
 import type { Map as Atlas, GeoJSONSource, Point } from "maplibre-gl";
 import { icons, settlement, featureLayers } from "./symbols";
@@ -26,7 +27,7 @@ const cache = new Map<number, Promise<Row[]>>();
 export async function featureFile<T>(
   id: number | "population" | "search" | "outlines",
 ) {
-  const res = await fetch("/features/" + id + ".gz");
+  const res = await fetch(localShard("/features/" + id + ".gz"));
   if (!res.ok) throw Error("Feature shard " + id);
   const bytes = new Uint8Array(await res.arrayBuffer());
   return (
