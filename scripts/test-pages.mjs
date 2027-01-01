@@ -116,7 +116,22 @@ try {
     await atlas.goto(origin);
     await atlas.reload();
     await atlas.locator(".maplibregl-canvas").waitFor();
-    if (isMobile) await atlas.locator(".maplibregl-ctrl-attrib-button").tap();
+    const panel = atlas.locator(".maplibregl-ctrl-attrib-inner");
+    const toggle = atlas.locator(".maplibregl-ctrl-attrib-button");
+    assert(!(await panel.isVisible()));
+    if (isMobile) await toggle.tap();
+    else await toggle.press("Enter");
+    await panel.locator('a[href*="openstreetmap.org"]').waitFor();
+    assert.equal(
+      await panel.locator("footer").innerText(),
+      "Not for navigation",
+    );
+    assert.equal(
+      await panel.locator('a[href="/admin/credits.html"]').count(),
+      1,
+    );
+    assert.equal(await panel.locator('a[href="/depth-sources.html"]').count(), 1);
+    assert(await panel.evaluate((el) => el.scrollWidth === el.clientWidth));
     for (const slug of pages)
       await atlas
         .locator('.maplibregl-ctrl-attrib a[href="' + slug + '"]')
@@ -128,6 +143,13 @@ try {
     await policy.locator("h1").waitFor();
     assert.equal(await policy.locator("h1").innerText(), "Privacy policy");
     await policy.close();
+    await toggle.click();
+    assert(!(await panel.isVisible()));
+    await atlas
+      .locator('.map-credit-line a[href*="openstreetmap.org"]')
+      .waitFor();
+    await atlas.locator('header a[aria-label="About Landform"]').click();
+    await atlas.waitForURL(origin + "/about");
     await atlas.close();
   }
   console.log("Atlas links and informational routes passed");

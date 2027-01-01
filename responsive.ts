@@ -1,3 +1,5 @@
+import { depthCredit } from "./bathymetry";
+import { attribution as boundaryCredit } from "./boundaries";
 import gl from "maplibre-gl";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import phoneStyles from "./mobile.css?inline";
@@ -31,49 +33,118 @@ export function usePhonePresentation() {
   return phone;
 }
 
-export function installCredits(map: gl.Map) {
-  const phone = matchMedia(phoneLayout);
-  // The packaged app opens these public pages in the system browser.
-  const base =
-    import.meta.env.MODE === "mobile" ? "https://landform.earth" : "";
-  const customAttribution = [
-    `<a href="${base}/about" target="_blank" rel="noopener">About Landform</a>`,
-    `<a href="${base}/privacy" target="_blank" rel="noopener">Privacy</a>`,
-    `<a href="${base}/support" target="_blank" rel="noopener">Support</a>`,
-  ];
-  let control: gl.AttributionControl;
-  let observer: MutationObserver | undefined;
-  function update() {
-    observer?.disconnect();
-    if (control) map.removeControl(control);
-    control = new gl.AttributionControl({
-      compact: phone.matches,
-      customAttribution,
-    });
-    map.addControl(control);
-    if (!phone.matches) return;
+export const siteBase =
+  import.meta.env.MODE === "mobile" ? "https://landform.earth" : "";
 
-    // MapLibre expands compact credits when the first attribution arrives.
-    // Collapse once, then leave subsequent toggles to the built-in control.
-    const credits = map
-      .getContainer()
-      .querySelector<HTMLDetailsElement>("details.maplibregl-ctrl-attrib")!;
-    const collapse = () => {
-      if (!credits.classList.contains("maplibregl-compact")) return;
-      observer?.disconnect();
-      credits.classList.remove("maplibregl-compact-show");
-      credits.open = false;
-    };
-    observer = new MutationObserver(collapse);
-    observer.observe(credits, { attributeFilter: ["class"] });
-    collapse();
+const sourceGroups = [
+  ["Terrain and elevation", 'a[href*="mapterhorn.com"]'],
+  ["Ocean and lake depths", 'a[href="/depth-sources.html"]'],
+  [
+    "Settlements and geographic information",
+    'a[href="/features/credits.html"]',
+  ],
+  ["Administrative boundaries", 'a[href="/admin/credits.html"]'],
+  [
+    "Base map",
+    'a[href*="openfreemap.org"], a[href*="openmaptiles.org"], a[href*="openstreetmap.org"]',
+  ],
+];
+
+export function installCredits(map: gl.Map) {
+  const pages = [
+    ["about", "About Landform"],
+    ["support", "Support"],
+    ["privacy", "Privacy"],
+  ];
+  map.addControl(
+    new gl.AttributionControl({
+      compact: true,
+      customAttribution: [
+        boundaryCredit,
+        depthCredit,
+        ...pages.map(
+          ([slug, name]) =>
+            `<a href="${siteBase}/${slug}" target="_blank" rel="noopener">${name}</a>`,
+        ),
+      ],
+    }),
+  );
+  const credits = map
+    .getContainer()
+    .querySelector<HTMLDetailsElement>("details.maplibregl-ctrl-attrib")!;
+  credits.classList.remove("maplibregl-compact-show");
+  credits.open = false;
+  const button = credits.querySelector("summary")!;
+  button.title = "Landform information and data sources";
+  button.setAttribute("aria-label", button.title);
+  const inner = credits.querySelector<HTMLElement>(
+    ".maplibregl-ctrl-attrib-inner",
+  )!;
+  const strip = document.createElement("div");
+  strip.className = "map-credit-line";
+  credits.after(strip);
+
+  // MapLibre replaces its sanitised attribution nodes as source metadata arrives.
+  function groupCredits() {
+    observer.disconnect();
+    const content = document.createDocumentFragment();
+    function row(label: string, links: HTMLAnchorElement[]) {
+      if (!links.length) return;
+      const block = document.createElement("div");
+      const title = document.createElement("span");
+      title.textContent = label;
+      block.append(title);
+      links.forEach((link, i) => {
+        if (i) block.append(" · ");
+        block.append(link);
+      });
+      content.append(block);
+    }
+    const heading = document.createElement("h2");
+    heading.textContent = "Data sources";
+    row(
+      "Landform",
+      pages.map(
+        ([slug]) =>
+          inner.querySelector<HTMLAnchorElement>(
+            `a[href="${siteBase}/${slug}"]`,
+          )!,
+      ),
+    );
+    content.append(heading);
+    strip.replaceChildren();
+    for (const [label, selector] of sourceGroups) {
+      const links = Array.from(
+        inner.querySelectorAll<HTMLAnchorElement>(selector),
+      );
+      for (const link of links) {
+        if (link.hostname.endsWith("openstreetmap.org")) {
+          link.textContent = "© OpenStreetMap contributors";
+        }
+        if (/mapterhorn|openmaptiles|openstreetmap/.test(link.hostname)) {
+          strip.append(link.cloneNode(true));
+        }
+      }
+      row(label, links);
+    }
+    // Keep other source notices even if they do not have a link.
+    for (const node of Array.from(inner.childNodes)) {
+      if (
+        node.nodeType === Node.TEXT_NODE &&
+        ["", "|", "Data from"].includes(node.textContent?.trim() ?? "")
+      )
+        continue;
+      content.append(node);
+    }
+    const disclaimer = document.createElement("footer");
+    disclaimer.textContent = "Not for navigation";
+    content.append(disclaimer);
+    inner.replaceChildren(content);
+    observer.observe(inner, { childList: true });
   }
-  update();
-  phone.addEventListener("change", update);
-  map.once("remove", () => {
-    observer?.disconnect();
-    phone.removeEventListener("change", update);
-  });
+  const observer = new MutationObserver(groupCredits);
+  groupCredits();
+  map.once("remove", () => observer.disconnect());
 }
 
 // Mobile browsers can shrink only the visual viewport when the keyboard appears.

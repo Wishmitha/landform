@@ -39,7 +39,7 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
 import "./responsive.css";
-import { installCredits, usePhonePresentation } from "./responsive";
+import { siteBase, installCredits, usePhonePresentation } from "./responsive";
 import { style, groups, colors, heights } from "./atlas";
 
 import { SearchBox } from "./SearchBox";
@@ -350,10 +350,16 @@ function App() {
     <>
       <header>
         <HeaderContent>
-          <strong>
-            <MountainSnow size={32} />
-            Landform
-          </strong>
+          <a
+            className="atlas-brand"
+            href={siteBase + "/about"}
+            aria-label="About Landform"
+          >
+            <strong>
+              <MountainSnow size={32} />
+              Landform
+            </strong>
+          </a>
           <small>Physical atlas</small>
           <SearchBox
             onSelect={() => tour.searchSelected.current?.()}
