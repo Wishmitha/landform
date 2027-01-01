@@ -39,16 +39,16 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
 import "./responsive.css";
-import { installCredits } from "./responsive";
+import { installCredits, usePhonePresentation } from "./responsive";
 import { style, groups, colors, heights } from "./atlas";
 
 import { SearchBox } from "./SearchBox";
 import { scaleWidth } from "./search";
 import { MobileKey } from "./MobileKey";
-const native = import.meta.env.MODE === "mobile";
-const HeaderContent = native ? "div" : Fragment;
 
 function App() {
+  const phone = usePhonePresentation();
+  const HeaderContent = phone ? "div" : Fragment;
   const map = useRef<gl.Map | null>(null);
   const [profile, setProfile] = useState<ProfileLine | "start">();
   const popupRef = useRef<gl.Popup | null>(null);
@@ -486,7 +486,7 @@ function App() {
           <ChartSpline aria-hidden="true" />
         </button>
       </nav>
-      {native ? (
+      {phone ? (
         <MobileKey
           visible={panel === "key"}
           toggle={() => open(panel === "key" ? "" : "key")}
@@ -532,6 +532,7 @@ function App() {
       )}
       {tour.visible && (
         <QuickTour
+          phone={phone}
           key={tour.session}
           searchSelected={tour.searchSelected}
           onExit={tour.exit}

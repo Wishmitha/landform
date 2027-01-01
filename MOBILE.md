@@ -1,6 +1,6 @@
 # Landform mobile development
 
-The [Capacitor](https://capacitorjs.com/docs/getting-started) shells load the local Vite output. The mobile entry imports the same React app, map, profile and styles, adds safe-area and keyboard CSS, and connects native lifecycle and external links. Web development and Vercel still use `npm run dev` and `npm run build`. There is no live website URL in the shell. Internet access is required for map tiles, online search, previews and depths.
+The [Capacitor](https://capacitorjs.com/docs/getting-started) shells load the local Vite output. Phone browsers and the packaged apps share the same Map key, tour and safe-area styles. Browser detection combines a coarse primary pointer, no hover and phone-sized portrait or landscape dimensions. The packaged entry alone connects native lifecycle and external links. Phone browsers use web geolocation and standard browser links. Web development and Vercel still use `npm run dev` and `npm run build`. There is no live website URL in the shell. Internet access is required for map tiles, online search, previews and depths.
 
 ## Build once, sync after changes
 

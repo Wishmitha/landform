@@ -29,7 +29,7 @@ try {
       mobile ? p.touchscreen.tap(x, y) : p.mouse.click(x, y);
     const next = () => click(".tour-next");
     const tour = p.locator(".tour");
-    const legend = p.locator(".legend-toggle");
+    const legend = p.locator(mobile ? ".key-trigger" : ".legend-toggle");
     const step = async (i) => {
       await p.locator('.tour[data-step="' + i + '"]').waitFor();
       const pos = await tour.boundingBox();
@@ -57,7 +57,7 @@ try {
     await legend.press("Enter");
     await p.reload();
     await ready();
-    assert.equal(await legend.getAttribute("aria-expanded"), String(mobile));
+    assert.equal(await legend.getAttribute("aria-expanded"), "false");
     assert.equal(await tour.count(), 0);
     await click(".tour-help");
     await next();
@@ -75,11 +75,13 @@ try {
     await next();
     await step(5);
     await press(legend);
+    if (mobile) await next();
     await step(6);
-    await click(".symbols summary");
+    if (mobile) await press(p.getByRole("tab", { name: "Map symbols" }));
+    else await click(".symbols summary");
     await next();
     await step(7);
-    assert.equal(await p.locator(".symbols[open]").count(), 0);
+    assert.equal(await p.locator(".symbols[open],.key-box").count(), 0);
     await point(width / 2, 440);
     await p.locator(".point-panel").waitFor();
     await next();

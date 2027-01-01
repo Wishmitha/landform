@@ -194,13 +194,9 @@ try {
   }
   await p.setViewportSize({ width: 390, height: 844 });
   assert.equal((await view(142.591667, 11.373333, 8))[1]?.depth, 10925);
-  assert(
-    await p.evaluate(
-      () =>
-        document.querySelector(".symbols").getBoundingClientRect().bottom <=
-        document.querySelector("aside").getBoundingClientRect().top,
-    ),
-  );
+  await p.locator(".key-trigger").tap();
+  await p.locator(".key-box .depth-key").waitFor();
+  await p.locator(".key-close").tap();
   await markerReady("Challenger Deep");
   await p.locator(".maplibregl-canvas").tap();
   await p
