@@ -28,7 +28,6 @@ import gl from "maplibre-gl";
 import {
   ChartSpline,
   CircleHelp,
-  ChevronDown,
   MountainSnow,
   Layers,
   Globe2,
@@ -45,6 +44,49 @@ import { SearchBox } from "./SearchBox";
 import { scaleWidth } from "./search";
 import { MobileKey } from "./MobileKey";
 
+// Let native controls handle activation. Only a stationary click on the
+// surrounding panel should close it, never a scroll or a drag.
+function usePanelClicks(closeLegend: () => void) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const cancel = () => {
+    start.current = null;
+  };
+  return {
+    onPointerDown(e: React.PointerEvent) {
+      start.current = { x: e.clientX, y: e.clientY };
+    },
+    onPointerMove(e: React.PointerEvent) {
+      const p = start.current;
+      if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 5) cancel();
+    },
+    onPointerCancel: cancel,
+    onDragStart: cancel,
+    onScrollCapture: cancel,
+    onWheelCapture: cancel,
+    onClickCapture(e: React.MouseEvent<HTMLElement>) {
+      const target = e.target as Element;
+      const header = target.closest(".legend-toggle, summary");
+      if (
+        !header &&
+        target.closest(
+          "a, button, input, select, textarea, label, [role=button], [contenteditable]",
+        )
+      )
+        return;
+      if (e.detail && !start.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      cancel();
+      if (header) return;
+      const panel = e.currentTarget;
+      if (panel instanceof HTMLDetailsElement) panel.open = false;
+      else if (!panel.classList.contains("compact")) closeLegend();
+    },
+  };
+}
+
 function App() {
   const phone = usePhonePresentation();
   const HeaderContent = phone ? "div" : Fragment;
@@ -52,6 +94,7 @@ function App() {
   const [profile, setProfile] = useState<ProfileLine | "start">();
   const popupRef = useRef<gl.Popup | null>(null);
   const [expanded, toggleLegend] = useLegend();
+  const panelClicks = usePanelClicks(toggleLegend);
   const tour = useTour();
   const insertWaypoint = useRef<((e: gl.MapMouseEvent) => boolean) | null>(
     null,
@@ -507,27 +550,25 @@ function App() {
         />
       ) : (
         <>
-          <aside className={expanded ? "" : "compact"}>
+          <aside className={expanded ? "" : "compact"} {...panelClicks}>
             <button
               className="legend-toggle"
               aria-expanded={expanded}
               aria-label={expanded ? "Collapse legend" : "Expand legend"}
               onClick={toggleLegend}
             >
-              {expanded ? (
-                <>
-                  <b>
-                    Elevation <em>metres</em>
-                  </b>
-                  <ChevronDown size={16} />
-                </>
-              ) : (
-                <span>Legend</span>
-              )}
+              <span>Legend</span>
             </button>
-            {expanded && elevation}
+            {expanded && (
+              <>
+                <b>
+                  Elevation <em>metres</em>
+                </b>
+                {elevation}
+              </>
+            )}
           </aside>
-          <details className="symbols">
+          <details className="symbols" {...panelClicks}>
             <summary>Map symbols</summary>
             {symbols}
           </details>
