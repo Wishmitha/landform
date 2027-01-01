@@ -5,6 +5,9 @@ import gl, {
 import { featureLayers } from "./symbols";
 import { atlasTile } from "./nearby";
 
+export const depthCredit =
+  '<a href="/depth-sources.html" target="_blank">GEBCO · NOAA · GLOBathy</a>';
+
 export const depths = [
   0, 50, 100, 200, 500, 1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 11000,
 ];
@@ -532,8 +535,7 @@ export function connectDepth(map: gl.Map, ready: (available: boolean) => void) {
       tiles: ["depth://{z}/{x}/{y}"],
       tileSize: 512,
       maxzoom: 14,
-      attribution:
-        '<a href="/depth-sources.html" target="_blank">GEBCO · NOAA · GLOBathy</a> · Not for navigation',
+      attribution: depthCredit,
     });
     // Match the zoom of the OpenFreeMap vector masks, including fractional zooms.
     map.getSource<gl.RasterTileSource>("depth-grid")!.roundZoom = false;

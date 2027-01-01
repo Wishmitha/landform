@@ -27,6 +27,8 @@ try {
       "header",
       "nav",
       ".maplibregl-ctrl-attrib",
+      ".maplibregl-ctrl-attrib-inner",
+      ".map-credit-line",
       ".options",
       ".point-popup",
       ".profile-chart",
@@ -136,7 +138,10 @@ try {
   await insets.evaluate((el) => el.remove());
 
   await resize(1280, 800);
+  assert(!(await expanded()));
+  await tap(info);
   assert(await expanded());
+  await tap(info);
   assert.equal((await box("header")).height, 70);
   assert.equal(await p.locator(".key-trigger").count(), 0);
   const desktop = await browser.newPage({
