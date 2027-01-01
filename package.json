@@ -11,13 +11,25 @@
     "survey": "node scripts/survey.mjs",
     "test:pairs": "node scripts/pairs.mjs",
     "test:global": "node scripts/global.mjs",
-    "prepare:world": "node scripts/fetch-world.mjs && python3 scripts/world.py && python3 scripts/catalogue.py"
+    "prepare:world": "node scripts/fetch-world.mjs && python3 scripts/world.py && python3 scripts/catalogue.py",
+    "mobile:build": "tsc && node scripts/mobile-build.mjs",
+    "mobile:sync": "npm run mobile:build && cap sync",
+    "mobile:android": "cap open android",
+    "mobile:ios": "cap open ios",
+    "test:mobile": "node scripts/test-mobile.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/app-launcher": "9.0.3",
+    "@capacitor/browser": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/geolocation": "9.0.1",
+    "@capacitor/ios": "9.2.1",
     "@mapbox/vector-tile": "^2.0.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -34,6 +46,7 @@
     "vite": "^8.4.6"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.2.1",
     "topojson-server": "^3.0.1"
   }
 }

@@ -32,3 +32,18 @@ Thumbs.db
 # Local source archives and generated bathymetry (host separately)
 /.bathymetry-cache/
 /public/bathymetry/
+
+# Capacitor outputs, platform credentials and local configuration
+/dist-mobile/
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+**/key.properties
+**/local.properties
+**/xcuserdata/
+**/DerivedData/
+*.ipa
+*.apk
+*.aab
