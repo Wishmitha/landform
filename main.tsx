@@ -38,6 +38,8 @@ import {
 } from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
+import "./responsive.css";
+import { installCredits } from "./responsive";
 import { style, groups, colors, heights } from "./atlas";
 
 import { SearchBox } from "./SearchBox";
@@ -117,7 +119,7 @@ function App() {
       connectFeatures(m, () => report("Some feature data unavailable. Retry"));
       sides.current = sideLabels(m);
       refresh.current = connectBoundaries(m, notify);
-      m.addControl(new gl.AttributionControl({ compact: innerWidth < 760 }));
+      installCredits(m);
       m.addControl(
         new gl.ScaleControl({ maxWidth: scaleWidth }),
         "bottom-left",
@@ -132,7 +134,6 @@ function App() {
         console.error(e.error);
         report("Some map data failed to load. Retry");
       });
-      m.on("movestart", () => open(""));
 
       // MapLibre resize() emits movestart, move, resize and moveend synchronously.
       // A growing panel can add a page scrollbar and trigger that cycle itself.
@@ -140,11 +141,11 @@ function App() {
       m.on("resize", () => resizeVersion++);
       m.on("movestart", () => {
         const popup = popupRef.current;
-        if (!popup) return;
         const version = resizeVersion;
         queueMicrotask(() => {
-          if (popup === popupRef.current && version === resizeVersion)
-            popup.remove();
+          if (version !== resizeVersion) return;
+          open("");
+          if (popup === popupRef.current) popup?.remove();
         });
       });
       m.on("click", (e) => {
@@ -194,7 +195,13 @@ function App() {
         const panel = popup.getElement();
         const tip = panel.querySelector<HTMLElement>(".maplibregl-popup-tip");
         function fitPanel() {
-          const { clientHeight: h, clientWidth: w } = m.getContainer();
+          const canvas = m.getContainer().getBoundingClientRect();
+          const safe = m.getContainer().parentElement!.getBoundingClientRect();
+          const inset = Math.max(0, safe.left - canvas.left);
+          const w = Math.min(canvas.right, safe.right) - canvas.left;
+          const h = safe.height
+            ? Math.min(canvas.bottom, safe.bottom) - canvas.top
+            : canvas.height;
           const { y } = m.project(popup.getLngLat());
           const height = panel.offsetHeight;
           const left =
@@ -202,8 +209,10 @@ function App() {
             m.getContainer().getBoundingClientRect().left -
             panel.offsetLeft;
           panel.style.left =
-            Math.max(4 - left, Math.min(0, w - panel.offsetWidth - left - 4)) +
-            "px";
+            Math.max(
+              inset + 4 - left,
+              Math.min(0, w - panel.offsetWidth - left - 4),
+            ) + "px";
           const top = side ? y - height / 2 : down ? y + 9 : y - 9 - height;
           const fitted = Math.max(4, Math.min(top, h - height - 4));
           const shift = fitted - top;

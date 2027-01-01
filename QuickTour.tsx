@@ -1,3 +1,4 @@
+import { phoneLayout } from "./responsive";
 import {
   useEffect,
   useEffectEvent,
@@ -27,10 +28,10 @@ function remember(key: string, value: string) {
 export function useLegend() {
   const [choice, setChoice] = useState(() => read(legendKey));
   const [mobile, setMobile] = useState(
-    () => matchMedia("(max-width: 760px)").matches,
+    () => matchMedia(phoneLayout).matches,
   );
   useEffect(() => {
-    const media = matchMedia("(max-width: 760px)");
+    const media = matchMedia(phoneLayout);
     const resize = () => setMobile(media.matches);
     media.addEventListener("change", resize);
     return () => media.removeEventListener("change", resize);

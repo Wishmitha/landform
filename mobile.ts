@@ -54,19 +54,6 @@ function links(event: MouseEvent) {
 
 if (Capacitor.isNativePlatform()) {
   document.addEventListener("click", links, true);
-  // WKWebView can shrink only the visual viewport when the keyboard appears.
-  const viewport = window.visualViewport;
-  if (viewport) {
-    const fitSearch = () =>
-      document.documentElement.style.setProperty(
-        "--keyboard-height",
-        Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) +
-          "px",
-      );
-    viewport.addEventListener("resize", fitSearch);
-    viewport.addEventListener("scroll", fitSearch);
-    fitSearch();
-  }
   void App.addListener("resume", () => {
     requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
   });
@@ -84,6 +71,7 @@ if (Capacitor.isNativePlatform()) {
       }
       for (const selector of [
         ".layers[aria-expanded=true]",
+        ".maplibregl-compact-show summary",
         ".symbols[open] summary",
         ".point-popup .maplibregl-popup-close-button",
         ".profile-prompt button",

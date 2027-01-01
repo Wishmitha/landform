@@ -1,8 +1,11 @@
 /* Keep the atlas, including fixed tour cards, inside the unobscured viewport. */
 #root {
   position: absolute;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right)
-    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  --safe-top: env(safe-area-inset-top);
+  --safe-right: env(safe-area-inset-right);
+  --safe-bottom: env(safe-area-inset-bottom);
+  --safe-left: env(safe-area-inset-left);
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   contain: layout;
 }
 body {
@@ -20,13 +23,6 @@ summary {
   min-width: 36px;
 }
 
-header .options,
-header .suggestions {
-  max-height: calc(
-    100dvh - var(--keyboard-height, 0px) - 80px - env(safe-area-inset-top) -
-      env(safe-area-inset-bottom)
-  );
-}
 dialog {
   width: min(94vw, 720px);
   height: 82dvh;
@@ -41,7 +37,7 @@ dialog iframe {
   border: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px) and (min-height: 511px) {
   #root:has(.suggestions) .tour {
     bottom: calc(8px + var(--keyboard-height, 0px));
     max-height: max(56px, calc(100% - var(--keyboard-height, 0px) - 180px));
@@ -56,24 +52,22 @@ dialog iframe {
     );
   }
 }
-@media (max-height: 510px) {
-  #root:has(.profile-chart) nav {
-    top: 74px;
-    grid-template-rows: repeat(2, 38px);
-  }
-  #root:has(.profile-chart) nav button {
-    height: 38px;
-  }
+
+/* Only the canvas paints underneath cutouts and system navigation. */
+#map {
+  left: calc(0px - var(--safe-left));
+  right: calc(0px - var(--safe-right));
 }
-@media (max-height: 510px) {
-  header small { display: none; }
-  .maplibregl-ctrl-bottom-right { max-width: calc(100% - 110px); }
-  .maplibregl-ctrl-attrib { font-size: 10px; line-height: 14px; }
-  #root:has(.maplibregl-compact-show) :is(aside, .symbols) { bottom: 60px; }
-  #root aside:not(.compact) { padding-block: 9px; bottom: 60px; }
-  aside div:not(.boundary-key) { margin-block: 5px 3px; }
-  #root:has(.profile-chart) .tour[data-phase="chart"] {
-    max-height: max(48px,calc(100% - var(--chart-height) - 86px));
-    top: 76px;
-  }
+#map:not(:has(+ .profile-chart)) {
+  bottom: calc(0px - var(--safe-bottom));
+}
+#map .maplibregl-ctrl-bottom-left {
+  left: var(--safe-left);
+}
+#map .maplibregl-ctrl-bottom-right {
+  right: var(--safe-right);
+}
+#map:not(:has(+ .profile-chart))
+  :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
+  bottom: var(--safe-bottom);
 }
