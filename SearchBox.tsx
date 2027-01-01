@@ -24,10 +24,12 @@ const bookmarks: Hit[] = [
 export function SearchBox({
   map,
   visible,
+  onSelect,
   open,
 }: {
   map: RefObject<gl.Map | null>;
   visible: boolean;
+  onSelect: () => void;
   open: (panel: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -82,6 +84,7 @@ export function SearchBox({
       setQuery(hit.name);
       clear.current = highlight(m, hit, dismiss);
     }
+    onSelect();
   }
   function search(value: string, explicit = false) {
     cancel();
