@@ -1,5 +1,7 @@
 # Landform bathymetry deployment
 
+The canonical production origin is `https://landform.earth`. Keep it and the original Vercel URL in the Worker allowlist. Vercel project routes set the canonical HTTP Link header on both homepages. The `www` host redirects to the apex with status 308 and needs no separate Worker access.
+
 Vercel builds the Vite site from Git with `npm run build`. The production branch is main. Use only the [dev branch preview](https://landform-git-dev-wishmithas-projects.vercel.app) for this rollout. The stable branch URL and the production site are allowed by the Worker. Generated per-commit URLs do not inherit its origin. Local Vite still uses /bathymetry/v1 unless explicitly overridden.
 
 The private preparation cache and the generated public/bathymetry tree are Git-ignored. The CLI upload exclusions in .vercelignore also cover local builds and caches. Never deploy a prebuilt local dist containing bathymetry. Use Git deployments. A clean checkout has the ordinary admin, features, serif and HTML assets only.

@@ -1,5 +1,6 @@
 // Bundle with build-worker.mjs. Only keys in the reviewed v1 manifest are public.
 const origins = new Set([
+  "https://landform.earth",
   "https://landform-nu.vercel.app",
   "https://landform-wishmithas-projects.vercel.app",
   "https://landform-git-main-wishmithas-projects.vercel.app",
