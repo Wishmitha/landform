@@ -1,5 +1,7 @@
 # Landform
 
+The production atlas is at [landform.earth](https://landform.earth/). Vercel serves the same production deployment at [landform-nu.vercel.app](https://landform-nu.vercel.app/) and redirects `www.landform.earth` to the apex.
+
 Use Node 24 and npm. Run `npm ci`, then `npm run dev` and visit the printed local URL. Run `npm run build` to type-check and produce the static site in dist. Internet access and WebGL 2 are required. With Vite on port 5173 and Google Chrome installed, run `npm test` for the live Playwright smoke test. Screenshots go to /tmp.
 
 Click the search field for regional shortcuts or type a feature name. Tap the map for coordinates and approximate surface height. Layers controls overlays. The globe restores the world view.
