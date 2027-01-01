@@ -1,0 +1,195 @@
+<div class="wrap document">
+  <div class="page-title">
+    <p class="kicker">Landform support</p>
+    <h1>Field guide</h1>
+    <p class="lead">
+      Start with the question mark in the atlas header for a guided tour, or
+      find a quick answer below.
+    </p>
+  </div>
+  <div class="reading">
+    <nav aria-label="Support topics">
+      <a href="#basics">Using the atlas</a
+      ><a href="#profiles">Elevation profiles</a
+      ><a href="#data">Understanding the data</a
+      ><a href="#devices">Location &amp; mobile</a
+      ><a href="#contact">Get help</a>
+    </nav>
+    <div class="faq">
+      <section id="basics">
+        <h2>Using the atlas</h2>
+        <details open>
+          <summary>How do I explore the map?</summary>
+          <p>
+            Drag to pan. Pinch, use the scroll wheel or select + and − to zoom.
+            The globe returns to the world view. Tap or click the map to inspect
+            coordinates, height or depth, and the local administrative areas
+            available at that point.
+          </p>
+        </details>
+        <details>
+          <summary>How do I find a place?</summary>
+          <p>
+            Focus the search field for shortcuts or type at least two
+            characters. Check the feature type and region before choosing a
+            suggestion. Use the arrow keys and Enter on a keyboard. Tap the
+            burgundy name tag to clear a search highlight. If the name is
+            missing, try a local spelling or a nearby town.
+          </p>
+        </details>
+        <details>
+          <summary>Where are the layers and map symbols?</summary>
+          <p>
+            Open Layers at the top right to adjust hillshade, bathymetry,
+            rivers, boundaries, settlements and physical features. Contours
+            appear from zoom 8 when enabled. On a phone, open Map key above the
+            distance scale. On a computer, use the legend and Map symbols
+            separately. The water scale appears when bathymetry is on and
+            loaded.
+          </p>
+        </details>
+        <details>
+          <summary>Why are some labels or articles missing?</summary>
+          <p>
+            Names need space. Zoom closer and check the layer settings. Boundary
+            names also need reliable data for both neighbours. Wikipedia
+            previews only appear when the atlas can match a named feature with
+            reasonable confidence.
+          </p>
+        </details>
+      </section>
+      <section id="profiles">
+        <h2>Elevation profiles</h2>
+        <details>
+          <summary>How do I create or edit a profile?</summary>
+          <p>
+            Select the graph icon, then choose A and B. Or inspect a map point
+            and select Elevation profile to start there. With a mouse you can
+            preview the line before confirming B. Tap the line or use its +
+            handle to insert up to 20 intermediate waypoints. Drag a waypoint to
+            change the route or select it and choose Remove waypoint. To change
+            the endpoints, close the profile and start again.
+          </p>
+        </details>
+        <details>
+          <summary>What do the graph controls change?</summary>
+          <p>
+            Move along the chart with a pointer, touch or the arrow keys to
+            locate a sample. The horizontal axis measures distance along the
+            whole route. The + and − controls change the total from 50 to 5,000
+            samples, starting at 100. More samples can reveal detail but cannot
+            improve source accuracy.
+          </p>
+          <p>
+            Relative elevation sets the lowest valid reading to zero. The
+            baseline tells you its actual height. The colours, statistics and
+            readings still refer to actual elevations. Toggle again for absolute
+            elevation.
+          </p>
+        </details>
+        <details>
+          <summary>Why is there a gap or an illustrative bed?</summary>
+          <p>
+            Missing terrain can leave gaps. Some marine gaps are interpolated.
+            For inland water without a depth reading, the graph may show a bed
+            5–25 m below the estimated surface. This is a drawing convention,
+            excluded from measured statistics. Check the tooltip before
+            interpreting a crossing.
+          </p>
+        </details>
+      </section>
+      <section id="data">
+        <h2>Understanding the data</h2>
+        <details>
+          <summary>Why does a peak differ from the point elevation?</summary>
+          <p>
+            A summit can have a published height. The map point samples a grid
+            cell near your click. The cell may average a larger area or miss the
+            summit. Negative land elevations describe land below sea level.
+          </p>
+        </details>
+        <details>
+          <summary>How reliable are water depths?</summary>
+          <p>
+            Depth is positive downward from a reference surface. Oceans combine
+            surveyed, predicted and interpolated values. The Great Lakes use
+            historical grids and some other lakes use models. A named deep shows
+            a local reading, not necessarily its maximum. Plain water without a
+            reading is unknown, not zero.
+            <a href="/depth-sources.html">Check sources and reference levels</a
+            >. Never navigate with this map.
+          </p>
+        </details>
+        <details>
+          <summary>What do the settlement markers mean?</summary>
+          <p>
+            Shape and size reflect population bands. A red inset identifies a
+            national capital of any size. An urban centre can span several
+            municipalities, so a UN estimate may differ from a city census.
+            Check the source and year when shown. Some places have no reliable
+            count. <a href="/features/credits.html">See the feature credits</a>.
+          </p>
+        </details>
+      </section>
+      <section id="devices">
+        <h2>Location &amp; mobile</h2>
+        <details>
+          <summary>
+            Locate me is unavailable or inaccurate. What can I do?
+          </summary>
+          <p>
+            Enable device location and allow the app or browser to use it. On
+            the web use HTTPS and check site permissions. A wide circle means
+            the reported position is uncertain. Approximate permission can be
+            less precise. Tap Locate me again to recenter, or Stop location
+            tracking to end updates. Compass availability depends on the device
+            and sensor permission.
+          </p>
+        </details>
+        <details>
+          <summary>Can I turn my phone sideways?</summary>
+          <p>
+            Yes. Disable rotation lock if needed. The key changes from a bottom
+            sheet to a side drawer. Close search, point details or the graph if
+            the Map key button is hidden. A very short screen may put the
+            toolbar in a row.
+          </p>
+        </details>
+        <details>
+          <summary>Why is the map blank or still loading?</summary>
+          <p>
+            Map tiles and search need a connection. Try zooming out, check your
+            connection and reload. Use an up-to-date browser with WebGL 2 and
+            hardware acceleration. On Android, update the system WebView. If
+            only one layer is missing, its provider may be unavailable.
+          </p>
+        </details>
+      </section>
+      <section id="contact" class="callout">
+        <h2>Get help or report a problem</h2>
+        <p>
+          For support or privacy questions, email Wishmitha Mendis at
+          <a href="mailto:support@landform.earth">support@landform.earth</a>.
+          For general feedback, use the public issue tracker.
+        </p>
+        <p>
+          For a map correction, include the feature name, region and a reliable
+          source. For a technical problem, share the device, browser or app
+          version, what you tried and what happened.
+        </p>
+        <p>
+          GitHub issues are public and posting requires a GitHub account. Remove
+          personal information, location markers and private coordinates from
+          screenshots.
+        </p>
+        <a href="https://github.com/Wishmitha/landform/issues"
+          >Visit GitHub issues ↗</a
+        >
+        <p>
+          See how we handle
+          <a href="/privacy#contact">support messages</a>.
+        </p>
+      </section>
+    </div>
+  </div>
+</div>

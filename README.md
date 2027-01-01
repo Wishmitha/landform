@@ -6,6 +6,12 @@ Use Node 24 and npm. Run `npm ci`, then `npm run dev` and visit the printed loca
 
 Click the search field for regional shortcuts or type a feature name. Tap the map for coordinates and approximate surface height. Layers controls overlays. The globe restores the world view.
 
+## Informational pages
+
+Vite wraps the HTML fragments for [About](https://landform.earth/about), [Privacy](https://landform.earth/privacy) and [Support](https://landform.earth/support) with the shared shell in `site.mjs`. Restart Vite after adding the configuration. The production entries have no JavaScript. Vercel rewrites the three clean paths to their HTML files. Native builds omit the pages and screenshots and open the public URLs in the system browser.
+
+Run `node scripts/test-pages.mjs` against localhost:5173 or set `ATLAS_ORIGIN` to the origin of the production preview. Optionally set `AXE` to a local axe.min.js file for accessibility checks. The [Play review draft](DATA-SAFETY-DRAFT.md) is for internal review before submission.
+
 ## Rendering and data
 
 React manages controls and status in main.tsx. MapLibre owns the camera and canvas. atlas.ts defines a single style for every zoom. Native color-relief interpolates between fixed metre stops shared with the legend. Land below zero grades to deep green. Hillshade modifies apparent brightness. Independent vector polygons cover water in blue. A separate optional numeric layer adds depth inside matched water masks. Only physical and selected reference layers are drawn. Settlement labels appear progressively by population or place type, subject to tile availability and collision avoidance.

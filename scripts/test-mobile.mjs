@@ -107,6 +107,15 @@ try {
   );
   for (const host of ["tiles.openfreemap.org", "tiles.mapterhorn.com"])
     assert(seen.has(host));
+  await p.locator(".maplibregl-ctrl-attrib-button").tap();
+  for (const page of ["about", "privacy", "support"]) {
+    await p
+      .locator(
+        `.maplibregl-ctrl-attrib a[href="https://landform.earth/${page}"]`,
+      )
+      .waitFor();
+  }
+  await p.locator(".maplibregl-ctrl-attrib-button").tap();
   const key = p.locator(".key-box");
   const toggle = p.locator(".key-trigger");
   const symbols = p.getByRole("tab", { name: "Map symbols" });
