@@ -27,9 +27,7 @@ function remember(key: string, value: string) {
 
 export function useLegend() {
   const [choice, setChoice] = useState(() => read(legendKey));
-  const [mobile, setMobile] = useState(
-    () => matchMedia(phoneLayout).matches,
-  );
+  const [mobile, setMobile] = useState(() => matchMedia(phoneLayout).matches);
   useEffect(() => {
     const media = matchMedia(phoneLayout);
     const resize = () => setMobile(media.matches);
@@ -69,6 +67,7 @@ export function useTour() {
   };
 }
 
+const native = import.meta.env.MODE === "mobile";
 const steps = [
   [
     "Welcome to Landform",
@@ -96,14 +95,18 @@ const steps = [
     "nav [aria-label='Locate me']",
   ],
   [
-    "Read the colours",
-    "Toggle Legend. Greens through browns to white show land elevation. Darker blues mark deeper water.",
-    ".legend-toggle",
+    native ? "Map key" : "Read the colours",
+    native
+      ? "Open Map key and choose Elevation & depth. Greens through browns to white show land elevation. Darker blues mark deeper water."
+      : "Toggle Legend. Greens through browns to white show land elevation. Darker blues mark deeper water.",
+    native ? ".key-trigger" : ".legend-toggle",
   ],
   [
     "Map symbols",
-    "Open the key to compare settlement sizes, red capital insets, mountain peaks and inverted triangles for trenches.",
-    ".symbols summary",
+    native
+      ? "In Map key, choose Map symbols to compare settlements, capital insets and geographical features. Scroll for the full list."
+      : "Open the key to compare settlement sizes, red capital insets, mountain peaks and inverted triangles for trenches.",
+    native ? ".key-trigger" : ".symbols summary",
   ],
   [
     "Inspect a point",
@@ -165,7 +168,10 @@ export function QuickTour({
     if (index !== 0) closePanel();
   }
   function go(next: number) {
-    leave();
+    if (
+      !(native && ((index === 5 && next === 6) || (index === 6 && next === 5)))
+    )
+      leave();
     setInspected(false);
     focusNext.current = true;
     setIndex(next);

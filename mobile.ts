@@ -72,7 +72,7 @@ if (Capacitor.isNativePlatform()) {
       for (const selector of [
         ".layers[aria-expanded=true]",
         ".maplibregl-compact-show summary",
-        ".symbols[open] summary",
+        ".key-close",
         ".point-popup .maplibregl-popup-close-button",
         ".profile-prompt button",
         ".tour-top button",

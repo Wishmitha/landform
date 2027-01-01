@@ -109,7 +109,8 @@ try {
   });
   await resize(852, 393);
   assert.equal((await box("#map")).x, 0);
-  assert((await box("header")).x >= 48);
+  assert.equal((await box("header")).x, 0);
+  assert.equal((await box("header")).width, 852);
   assert((await box("nav")).x + (await box("nav")).width <= 832);
   await tap(info);
   await resize(844, 390);

@@ -71,3 +71,141 @@ dialog iframe {
   :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
   bottom: var(--safe-bottom);
 }
+
+/* Paint across the full WebView, keeping the header's hit targets inset. */
+header {
+  margin-left: calc(0px - var(--safe-left));
+  margin-right: calc(0px - var(--safe-right));
+  padding-inline: 0;
+  background: #faf9f3;
+}
+header > div {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  position: relative;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  margin-left: var(--safe-left);
+  margin-right: var(--safe-right);
+  padding-inline: 8px;
+}
+#map .maplibregl-ctrl-scale {
+  margin-bottom: 4px;
+}
+
+.mobile-key {
+  position: absolute;
+  bottom: 32px;
+  left: 10px;
+  width: min(390px, calc(100% - 20px));
+  pointer-events: none;
+}
+.key-trigger,
+.key-box {
+  background: #fffef8;
+  box-shadow: 0 2px 12px #19363130;
+  border-radius: 10px;
+  pointer-events: auto;
+}
+.key-trigger {
+  padding-inline: 13px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.key-box {
+  position: absolute;
+  bottom: 50px;
+  width: 100%;
+  height: min(232px, 36dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.key-head,
+.key-head [role="tablist"] {
+  display: flex;
+  align-items: center;
+}
+.key-head {
+  border-bottom: 1px solid #193d3724;
+  padding-inline: 4px;
+}
+.key-head [role="tablist"] {
+  flex: 1;
+}
+.key-head [role="tab"] {
+  flex: auto;
+  padding: 0 3px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 0;
+  border-block: 2px solid transparent;
+}
+.key-head [aria-selected="true"] {
+  border-bottom-color: #216859;
+  background: #e3eee8;
+}
+.key-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  flex: 1;
+}
+#root .key-scroll :where(aside, .symbols) {
+  position: static;
+  width: 100%;
+  margin: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  pointer-events: auto;
+}
+#root .key-scroll aside:not(.compact) {
+  padding: 12px 23px;
+}
+#root .key-scroll .symbols div {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+}
+.key-scroll footer {
+  font-size: 10px;
+}
+#root:has(
+    .point-popup,
+    .profile-chart,
+    .profile-prompt,
+    .suggestions,
+    .options,
+    .maplibregl-compact-show
+  )
+  .mobile-key {
+  display: none;
+}
+
+@media (orientation: landscape) {
+  .mobile-key {
+    width: min(366px, 54%);
+  }
+  .key-box {
+    height: min(
+      340px,
+      calc(
+        100dvh - var(--safe-top) - var(--safe-bottom) - var(--bar, 70px) - 90px
+      )
+    );
+  }
+  #root:has(.key-box) .tour:is([data-step="5"], [data-step="6"]) {
+    width: calc(46% - 88px);
+    right: 60px;
+    left: auto;
+  }
+}
+
+@media (orientation: portrait) {
+  #root:has(.key-box) .tour:is([data-step="5"], [data-step="6"]) {
+    max-height: calc(100% - min(232px, 36dvh) - 174px);
+  }
+}

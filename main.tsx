@@ -44,6 +44,10 @@ import { style, groups, colors, heights } from "./atlas";
 
 import { SearchBox } from "./SearchBox";
 import { scaleWidth } from "./search";
+import { MobileKey } from "./MobileKey";
+const native = import.meta.env.MODE === "mobile";
+const HeaderContent = native ? "div" : Fragment;
+
 function App() {
   const map = useRef<gl.Map | null>(null);
   const [profile, setProfile] = useState<ProfileLine | "start">();
@@ -249,89 +253,184 @@ function App() {
       report("WebGL unavailable. Retry");
     }
   }, []);
+  const elevation = (
+    <>
+      <div
+        style={{
+          background: "linear-gradient(to right," + colors.join(",") + ")",
+        }}
+      />
+      <footer>
+        {heights.map((h) => (
+          <span key={h}>{h < 0 ? `≤−${Math.abs(h)}` : h}</span>
+        ))}
+      </footer>
+      {depthReady && layers.Bathymetry !== false && (
+        <article className="depth-key">
+          <b>
+            Water depth <em>metres · includes modelled depths</em>
+          </b>
+          <div
+            style={{
+              background: "linear-gradient(to right," + blues.join(",") + ")",
+            }}
+          />
+          <footer>
+            {depths.map((v, i) => (
+              <span
+                style={{ left: (i / (depths.length - 1)) * 100 + "%" }}
+                key={v}
+              >
+                {(i % 2 === 0 && i < 12) || i === depths.length - 1 ? v : ""}
+              </span>
+            ))}
+          </footer>
+        </article>
+      )}
+      <div className="boundary-key">
+        {lineKey.map(({ label, color, width, dash }) => (
+          <span key={label}>
+            <svg width="27" height="6" aria-hidden="true">
+              <path
+                d="M0 3H27"
+                stroke={color}
+                strokeWidth={width}
+                strokeLinecap={label === "Local" ? "round" : "butt"}
+                strokeDasharray={
+                  dash.length ? dash.map((d) => d * width).join(" ") : undefined
+                }
+              />
+            </svg>
+            {label}
+          </span>
+        ))}
+      </div>
+    </>
+  );
+  const symbols = (
+    <div>
+      <b>Settlement population</b>
+      {Array.from(featureKey, ([id, title]) => (
+        <Fragment key={id}>
+          {id === "capital2" && <b>Capital inset</b>}
+          {id === "peak" && <b>Geography</b>}
+          <span style={legendType(id)}>
+            <img
+              alt=""
+              width="24"
+              height="24"
+              src={icons.get(id)!.toDataURL()}
+            />
+            {title}
+          </span>
+          {id === "capital2" && (
+            <span className="frame-note">
+              <img
+                alt=""
+                width="24"
+                height="24"
+                src={icons.get("capital0")!.toDataURL()}
+              />
+              Red marks a national capital. Shape and size show population.
+            </span>
+          )}
+        </Fragment>
+      ))}
+      <span>
+        <i />
+        River
+      </span>
+      <span>
+        <i className="lake" />
+        Lake & ocean
+      </span>
+    </div>
+  );
   return (
     <>
       <header>
-        <strong>
-          <MountainSnow size={32} />
-          Landform
-        </strong>
-        <small>Physical atlas</small>
-        <SearchBox
-          onSelect={() => tour.searchSelected.current?.()}
-          map={map}
-          visible={panel === "search"}
-          open={open}
-        />
-        <button
-          className="tour-help"
-          title="Quick tour"
-          aria-label="Quick tour"
-          onClick={() => {
-            open("");
-            tour.start();
-          }}
-        >
-          <CircleHelp size={19} />
-        </button>
-        <button
-          className="layers"
-          aria-label="Layers"
-          aria-expanded={panel === "layers"}
-          onClick={() => open(panel === "layers" ? "" : "layers")}
-        >
-          <Layers size={19} />
-          <span>Layers</span>
-        </button>
-        {panel === "layers" && (
-          <section className="options">
-            <b>Map layers</b>
-            {Object.entries(groups).map(([key, ids]) => (
-              <label key={key}>
-                {key}
-                <input
-                  type="checkbox"
-                  disabled={key === "Bathymetry" && !depthReady}
-                  checked={
-                    key === "Bathymetry" && !depthReady
-                      ? false
-                      : (layers[key] ?? true)
-                  }
-                  onChange={(e) => {
-                    const enabled = e.target.checked;
-                    if (key === "Feature labels")
-                      for (const l of [...featureLayers, underseaLayer])
-                        map.current?.setLayoutProperty(
-                          l.id,
-                          "text-field",
-                          enabled ? l.layout?.["text-field"] : "",
-                        );
-                    ids.forEach((id) =>
-                      map.current?.setLayoutProperty(
-                        id,
-                        "visibility",
-                        enabled ? "visible" : "none",
-                      ),
-                    );
-                    if (
-                      key === "Boundary-side labels" ||
-                      key === "Administrative borders"
-                    ) {
-                      const next = { ...layers, [key]: enabled };
-                      sides.current(
-                        next["Boundary-side labels"] !== false &&
-                          next["Administrative borders"] !== false,
-                      );
+        <HeaderContent>
+          <strong>
+            <MountainSnow size={32} />
+            Landform
+          </strong>
+          <small>Physical atlas</small>
+          <SearchBox
+            onSelect={() => tour.searchSelected.current?.()}
+            map={map}
+            visible={panel === "search"}
+            open={open}
+          />
+          <button
+            className="tour-help"
+            title="Quick tour"
+            aria-label="Quick tour"
+            onClick={() => {
+              open("");
+              tour.start();
+            }}
+          >
+            <CircleHelp size={19} />
+          </button>
+          <button
+            className="layers"
+            aria-label="Layers"
+            aria-expanded={panel === "layers"}
+            onClick={() => open(panel === "layers" ? "" : "layers")}
+          >
+            <Layers size={19} />
+            <span>Layers</span>
+          </button>
+          {panel === "layers" && (
+            <section className="options">
+              <b>Map layers</b>
+              {Object.entries(groups).map(([key, ids]) => (
+                <label key={key}>
+                  {key}
+                  <input
+                    type="checkbox"
+                    disabled={key === "Bathymetry" && !depthReady}
+                    checked={
+                      key === "Bathymetry" && !depthReady
+                        ? false
+                        : (layers[key] ?? true)
                     }
-                    set({ ...layers, [key]: enabled });
-                    refresh.current();
-                  }}
-                />
-              </label>
-            ))}
-            {zoom < 8 && <p>Contours appear at zoom 8.</p>}
-          </section>
-        )}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      if (key === "Feature labels")
+                        for (const l of [...featureLayers, underseaLayer])
+                          map.current?.setLayoutProperty(
+                            l.id,
+                            "text-field",
+                            enabled ? l.layout?.["text-field"] : "",
+                          );
+                      ids.forEach((id) =>
+                        map.current?.setLayoutProperty(
+                          id,
+                          "visibility",
+                          enabled ? "visible" : "none",
+                        ),
+                      );
+                      if (
+                        key === "Boundary-side labels" ||
+                        key === "Administrative borders"
+                      ) {
+                        const next = { ...layers, [key]: enabled };
+                        sides.current(
+                          next["Boundary-side labels"] !== false &&
+                            next["Administrative borders"] !== false,
+                        );
+                      }
+                      set({ ...layers, [key]: enabled });
+                      refresh.current();
+                    }}
+                  />
+                </label>
+              ))}
+              {zoom < 8 && <p>Contours appear at zoom 8.</p>}
+            </section>
+          )}
+        </HeaderContent>
       </header>
       <main
         id="map"
@@ -387,127 +486,50 @@ function App() {
           <ChartSpline aria-hidden="true" />
         </button>
       </nav>
-      <aside className={expanded ? "" : "compact"}>
-        <button
-          className="legend-toggle"
-          aria-expanded={expanded}
-          aria-label={expanded ? "Collapse legend" : "Expand legend"}
-          onClick={toggleLegend}
-        >
-          {expanded ? (
+      {native ? (
+        <MobileKey
+          visible={panel === "key"}
+          toggle={() => open(panel === "key" ? "" : "key")}
+          elevation={
             <>
               <b>
                 Elevation <em>metres</em>
               </b>
-              <ChevronDown size={16} />
+              {elevation}
             </>
-          ) : (
-            <>
-              Legend <ChevronUp size={16} />
-            </>
-          )}
-        </button>
-        {expanded && (
-          <>
-            <div
-              style={{
-                background:
-                  "linear-gradient(to right," + colors.join(",") + ")",
-              }}
-            />
-            <footer>
-              {heights.map((h) => (
-                <span key={h}>{h < 0 ? `≤−${Math.abs(h)}` : h}</span>
-              ))}
-            </footer>
-            {depthReady && layers.Bathymetry !== false && (
-              <article className="depth-key">
-                <b>
-                  Water depth <em>metres · includes modelled depths</em>
-                </b>
-                <div
-                  style={{
-                    background:
-                      "linear-gradient(to right," + blues.join(",") + ")",
-                  }}
-                />
-                <footer>
-                  {depths.map((v, i) => (
-                    <span
-                      style={{ left: (i / (depths.length - 1)) * 100 + "%" }}
-                      key={v}
-                    >
-                      {(i % 2 === 0 && i < 12) || i === depths.length - 1
-                        ? v
-                        : ""}
-                    </span>
-                  ))}
-                </footer>
-              </article>
-            )}
-            <div className="boundary-key">
-              {lineKey.map(({ label, color, width, dash }) => (
-                <span key={label}>
-                  <svg width="27" height="6" aria-hidden="true">
-                    <path
-                      d="M0 3H27"
-                      stroke={color}
-                      strokeWidth={width}
-                      strokeLinecap={label === "Local" ? "round" : "butt"}
-                      strokeDasharray={
-                        dash.length
-                          ? dash.map((d) => d * width).join(" ")
-                          : undefined
-                      }
-                    />
-                  </svg>
-                  {label}
-                </span>
-              ))}
-            </div>
-          </>
-        )}
-      </aside>
-      <details className="symbols">
-        <summary>Map symbols</summary>
-        <div>
-          <b>Settlement population</b>
-          {Array.from(featureKey, ([id, title]) => (
-            <Fragment key={id}>
-              {id === "capital2" && <b>Capital inset</b>}
-              {id === "peak" && <b>Geography</b>}
-              <span style={legendType(id)}>
-                <img
-                  alt=""
-                  width="24"
-                  height="24"
-                  src={icons.get(id)!.toDataURL()}
-                />
-                {title}
-              </span>
-              {id === "capital2" && (
-                <span className="frame-note">
-                  <img
-                    alt=""
-                    width="24"
-                    height="24"
-                    src={icons.get("capital0")!.toDataURL()}
-                  />
-                  Red marks a national capital. Shape and size show population.
-                </span>
+          }
+          symbols={symbols}
+        />
+      ) : (
+        <>
+          <aside className={expanded ? "" : "compact"}>
+            <button
+              className="legend-toggle"
+              aria-expanded={expanded}
+              aria-label={expanded ? "Collapse legend" : "Expand legend"}
+              onClick={toggleLegend}
+            >
+              {expanded ? (
+                <>
+                  <b>
+                    Elevation <em>metres</em>
+                  </b>
+                  <ChevronDown size={16} />
+                </>
+              ) : (
+                <>
+                  Legend <ChevronUp size={16} />
+                </>
               )}
-            </Fragment>
-          ))}
-          <span>
-            <i />
-            River
-          </span>
-          <span>
-            <i className="lake" />
-            Lake & ocean
-          </span>
-        </div>
-      </details>
+            </button>
+            {expanded && elevation}
+          </aside>
+          <details className="symbols">
+            <summary>Map symbols</summary>
+            {symbols}
+          </details>
+        </>
+      )}
       {tour.visible && (
         <QuickTour
           key={tour.session}

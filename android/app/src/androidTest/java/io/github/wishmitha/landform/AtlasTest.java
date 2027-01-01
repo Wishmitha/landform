@@ -98,9 +98,11 @@ public class AtlasTest {
             app.onActivity(activity -> activity.getOnBackPressedDispatcher().onBackPressed());
             waitFor(app, "!document.querySelector('.profile-prompt') && document.querySelector('.profile-tool')");
 
-            evaluate(app, "document.querySelector('aside.compact .legend-toggle')?.click()");
+            evaluate(app, "document.querySelector('.key-trigger')?.click()");
             waitFor(app, "document.querySelector('aside footer')");
-            evaluate(app, "document.querySelector('.legend-toggle').click();document.querySelector('.layers').click()");
+            app.onActivity(activity -> activity.getOnBackPressedDispatcher().onBackPressed());
+            waitFor(app, "!document.querySelector('.key-box')");
+            evaluate(app, "document.querySelector('.layers').click()");
             waitFor(app, "document.querySelector('.options')");
             evaluate(app, "document.querySelector('.layers').click();document.querySelector('.profile-tool').click()");
             waitFor(app, "document.querySelector('.profile-prompt')");

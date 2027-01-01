@@ -107,9 +107,91 @@ try {
   );
   for (const host of ["tiles.openfreemap.org", "tiles.mapterhorn.com"])
     assert(seen.has(host));
-  await p.locator(".legend-toggle").tap();
+  const key = p.locator(".key-box");
+  const toggle = p.locator(".key-trigger");
+  const symbols = p.getByRole("tab", { name: "Map symbols" });
+  assert.equal(await key.count(), 0);
+  await toggle.tap();
   await p.locator("aside footer").first().waitFor();
-  await p.locator(".legend-toggle").tap();
+  const labelsFit = () =>
+    p.locator(".key-scroll").evaluate((el) => {
+      const bounds = el.getBoundingClientRect();
+      return [...el.querySelectorAll("footer span,.boundary-key span")].every(
+        (label) => {
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return [...range.getClientRects()].every(
+            (r) => r.left >= bounds.left && r.right <= bounds.right,
+          );
+        },
+      );
+    });
+  assert(await labelsFit());
+  const portrait = await key.boundingBox();
+  if (process.env.SHOTS) await p.screenshot({ path: "/tmp/lf-a-391.png" });
+  await symbols.tap();
+  assert.deepEqual(await key.boundingBox(), portrait);
+  const insets = await p.addStyleTag({
+    content:
+      "#root {--safe-left:42px;--safe-right:0px;--safe-bottom:18px;--safe-top:0px}",
+  });
+  for (const [width, height, left, right] of [
+    [844, 390, 42, 0],
+    [568, 320, 0, 32],
+    [640, 280, 32, 0],
+  ]) {
+    await insets.evaluate(
+      (node, [l, r]) =>
+        (node.textContent = `#root {--safe-left:${l}px;--safe-right:${r}px;--safe-bottom:18px;--safe-top:0px}`),
+      [left, right],
+    );
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(300);
+    const box = await key.boundingBox();
+    const bar = await p.locator("header").boundingBox();
+    assert.equal(bar.x, 0);
+    assert.equal(bar.width, width);
+    assert((await p.locator("header strong").boundingBox()).x >= left);
+    const layers = await p.locator(".layers").boundingBox();
+    assert(layers.x + layers.width <= width - right);
+    assert(
+      box.x >= left && box.y >= bar.height && box.y + box.height < height - 18,
+    );
+    assert.equal(await symbols.getAttribute("aria-selected"), "true");
+    if (process.env.SHOTS)
+      await p.screenshot({ path: "/tmp/lf-a-" + width + ".png" });
+    await p
+      .locator(".key-scroll")
+      .evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await p.locator(".symbols .lake").waitFor();
+    assert(
+      await p
+        .locator(".key-scroll")
+        .evaluate((el) => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth),
+    );
+    await p.getByRole("tab", { name: "Elevation & depth" }).tap();
+    assert.deepEqual(await key.boundingBox(), box);
+    assert(await labelsFit());
+    await symbols.tap();
+  }
+  await insets.evaluate((el) => el.remove());
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator(".key-close").tap();
+  await toggle.tap();
+  assert.equal(await symbols.getAttribute("aria-selected"), "true");
+  await toggle.tap();
+  await p.locator(".tour-help").tap();
+  for (let i = 0; i < 5; i++) await p.locator(".tour-next").tap();
+  assert.equal(await p.locator("#tour-title").innerText(), "Map key");
+  await toggle.tap();
+  await p.getByRole("tab", { name: "Elevation & depth" }).tap();
+  await p.locator(".tour-next").tap();
+  await p.setViewportSize({ width: 844, height: 390 });
+  await symbols.tap();
+  await p.locator(".tour-next").tap();
+  assert.equal(await key.count(), 0);
+  await p.locator(".tour-top button").tap();
+  await p.setViewportSize({ width: 390, height: 844 });
   await p.locator(".layers").tap();
   await p.locator(".options").waitFor();
   await p.locator(".layers").tap();
